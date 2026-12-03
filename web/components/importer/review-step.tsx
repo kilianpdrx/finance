@@ -32,6 +32,7 @@ function money(cents: number, isDebit: boolean, currency: string) {
 
 export function ReviewStep({
   transactions, categories, accounts, selectedAccount, onSelectAccount, loading, refreshing, error, onConfirm, onBack, fileName, skipped,
+  accountHint, warnings = [], fileCurrency,
 }: {
   transactions: ParsePreviewTransaction[];
   categories: Category[];
@@ -46,6 +47,12 @@ export function ReviewStep({
   onBack: () => void;
   fileName?: string;
   skipped?: SkippedReport;
+  /** Why this account (or that one must be chosen) — lib/import-account.ts. */
+  accountHint?: string | null;
+  /** File and account disagree (currency, bank): said beside « Importer ». */
+  warnings?: string[];
+  /** The file's own currency, for the amounts while no account is chosen. */
+  fileCurrency?: string | null;
 }) {
   // Keyed by row: the hashes change with the account (lib/import-review.ts).
   const [overrides, setOverrides] = useState<Record<number, number | null>>({});
@@ -54,7 +61,7 @@ export function ReviewStep({
   const [showSkipped, setShowSkipped] = useState(false);
   const [force, setForce] = useState<Set<number>>(new Set());
 
-  const destCurrency = accounts.find((a) => String(a.id) === selectedAccount)?.currency ?? "EUR";
+  const destCurrency = accounts.find((a) => String(a.id) === selectedAccount)?.currency ?? fileCurrency ?? "EUR";
   const accountNames = Object.fromEntries(accounts.map((a) => [a.id, a.name])) as Record<number, string>;
   const rows = useMemo(() => transactions.map((t, row) => ({ ...t, row })), [transactions]);
   type Row = (typeof rows)[number];
@@ -93,6 +100,9 @@ export function ReviewStep({
         <AccountSelect accounts={accounts} value={selectedAccount} onChange={onSelectAccount} className="flex-1" />
         {refreshing && <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Mise à jour…</span>}
       </Card>
+      {accountHint && (
+        <p className={cn("-mt-2 px-1 text-xs", selectedAccount ? "text-muted-foreground" : "font-medium text-warning")}>{accountHint}</p>
+      )}
 
       <div className={cn("grid gap-3", skippedTotal > 0 ? "grid-cols-4" : "grid-cols-3")}>
         <Card className="p-3 text-center"><p className="text-2xl font-bold text-positive">{toImport}</p><p className="mt-0.5 text-xs text-positive">à importer</p></Card>
@@ -217,7 +227,12 @@ export function ReviewStep({
 
       {error && <div className="rounded-lg border border-negative/30 bg-negative/10 p-3 text-sm text-negative">{error}</div>}
 
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {warnings.length > 0 && (
+          <div role="alert" className="mr-auto space-y-0.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+            {warnings.map((w) => <p key={w}>{w}</p>)}
+          </div>
+        )}
         <Button disabled={loading || refreshing || !canImport} onClick={confirm}>
           {loading ? "Import en cours…" : `Importer ${toImport} transaction${toImport !== 1 ? "s" : ""}`}
         </Button>

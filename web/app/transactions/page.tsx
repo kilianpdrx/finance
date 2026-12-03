@@ -25,6 +25,7 @@ import { RuleDialog } from "@/components/settings/rule-dialog";
 import { SameLabelBar } from "@/components/transactions/same-label-bar";
 import { UncategorizedPanel } from "@/components/transactions/uncategorized-panel";
 import { RecurringPanel } from "@/components/transactions/recurring-panel";
+import { ImportsPanel } from "@/components/transactions/imports-panel";
 import { RuleDisagreementBadge } from "@/components/transactions/rule-disagreement-badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SortHeader, type SortState } from "@/components/ui/sort-header";
@@ -69,8 +70,12 @@ export default function TransactionsPage() {
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("classement") === "desaccord") setSource("contradicts");
   }, []);
-  // Transactions · Récurrents · Sans règle. The account filter is shared by the three.
+  // Transactions · Récurrents · Sans règle · Imports. The account filter is shared by all four.
   const [tab, setTab] = useState("list");
+  // ?tab=imports — the importer's last screen links here.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "imports") setTab("imports");
+  }, []);
   const [hideTransfers, setHideTransfers] = useState(true);
   const [month, setMonth] = useState(ALL);
   const [page, setPage] = useState(0);
@@ -210,7 +215,16 @@ export default function TransactionsPage() {
         <TabsTrigger value="list">Transactions</TabsTrigger>
         <TabsTrigger value="recurring">Récurrents</TabsTrigger>
         <TabsTrigger value="uncovered">Sans règle</TabsTrigger>
+        <TabsTrigger value="imports">Imports</TabsTrigger>
       </TabsList>
+
+      {/* ── Imports: each file imported, where it went, and the way back. ── */}
+      <TabsContent value="imports" className="space-y-4">
+        {accountFilter}
+        {tab === "imports" && (
+          <ImportsPanel accountId={account === ALL ? null : Number(account)} categories={categories} accountNames={accountNames} />
+        )}
+      </TabsContent>
 
       {/* ── Récurrents / Sans règle: the labels that come back, and the ones no
              rule classifies yet. Here rather than in Analyses: this is where

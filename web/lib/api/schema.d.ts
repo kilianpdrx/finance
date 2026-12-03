@@ -277,23 +277,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/transactions/batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Batches */
-        get: operations["list_batches_api_transactions_batches_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/transactions/detect-transfers": {
         parameters: {
             query?: never;
@@ -758,6 +741,56 @@ export interface paths {
         /** Confirm */
         post: operations["confirm_api_upload_confirm_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/upload/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Import Batches
+         * @description Imports, most recent first, with what is left of each: its rows still
+         *     there, how many have a category, how many were changed by hand since. An
+         *     import whose rows are all gone is not listed — there is nothing left to see
+         *     or to undo.
+         */
+        get: operations["list_import_batches_api_upload_batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/upload/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Import
+         * @description Undo one import: its transactions go, and the import with them; the file
+         *     can be imported again (into the right account, typically).
+         *
+         *     A transaction elsewhere that the transfer detector had PAIRED with one of
+         *     them loses that pairing and its transfer mark: the pairing came from rows
+         *     that should not have been there. Detection then runs again, so a real
+         *     transfer finds its real other half. Categories, rules and every other
+         *     import are left as they are.
+         */
+        delete: operations["undo_import_api_upload_batches__batch_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2011,9 +2044,9 @@ export interface paths {
          * Version
          * @description Which build is running, so a bug report can name a version.
          *
-         *     `APP_VERSION` is baked into the image by CI from the git tag; a source run
-         *     reports "dev". `is_container` lets the UI tailor its update instructions
-         *     (relaunch the app vs. restart start.sh).
+         *     `APP_VERSION` is baked into the image by CI from the git tag (the desktop app
+         *     passes its own version); a source run reports "dev". `is_container` and
+         *     `is_desktop` let the UI tailor its update and quit instructions.
          */
         get: operations["version_api_system_version_get"];
         put?: never;
@@ -2043,6 +2076,10 @@ export interface paths {
          *     Under Docker this would just kill PID 1 and the `restart: unless-stopped`
          *     policy would immediately bring the container back, so the button would look
          *     broken. Report that instead of pretending to stop.
+         *
+         *     In the desktop app Electron runs both servers and stops them when its window
+         *     closes. Killing "what looks like ours" on 3000/8000 would hit other programs
+         *     (a dev server, the Docker app) and pull the backend out from under the window.
          */
         post: operations["shutdown_api_system_shutdown_post"];
         delete?: never;
@@ -2116,7 +2153,13 @@ export interface paths {
          *
          *     Hardened flow: read with a size cap, validate the magic header AND a full
          *     ``PRAGMA integrity_check`` on the uploaded file in a temp location, keep a
-         *     timestamped copy of the current DB, then atomically swap the new one in.
+         *     timestamped copy of the current DB, then copy the backup INTO it.
+         *
+         *     Copied in, never renamed over: SQLite opens its files without
+         *     FILE_SHARE_DELETE on Windows, so replacing (or unlinking the -wal/-shm of) a
+         *     database that any connection still holds fails there — and on macOS/Linux
+         *     renaming an open database is undefined behaviour per SQLite. This route takes
+         *     no session of its own for the same reason.
          */
         post: operations["restore_backup_api_system_restore_post"];
         delete?: never;
@@ -3111,6 +3154,8 @@ export interface components {
             unparsed: {
                 [key: string]: unknown;
             };
+            /** Batch Id */
+            batch_id?: number | null;
         };
         /** CurrencyBalance */
         CurrencyBalance: {
@@ -3532,6 +3577,42 @@ export interface components {
             total: number;
             /** Duplicates */
             duplicates: number;
+        };
+        /** ImportBatchList */
+        ImportBatchList: {
+            /** Items */
+            items: components["schemas"]["ImportBatchOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ImportBatchOut
+         * @description One import, as Transactions → Imports lists it: what is left of it now.
+         */
+        ImportBatchOut: {
+            /** Id */
+            id: number;
+            /** Filename */
+            filename?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Account Id */
+            account_id: number;
+            /** Account Name */
+            account_name: string;
+            /** Account Bank */
+            account_bank?: string | null;
+            /** Account Currency */
+            account_currency: string;
+            /** Transactions */
+            transactions: number;
+            /** Categorized */
+            categorized: number;
+            /** Edited */
+            edited: number;
         };
         /** LoanDetailsCreate */
         LoanDetailsCreate: {
@@ -4323,6 +4404,13 @@ export interface components {
             /** Account Ids */
             account_ids: number[];
         };
+        /** UndoImportOut */
+        UndoImportOut: {
+            /** Removed */
+            removed: number;
+            /** Unpaired */
+            unpaired: number;
+        };
         /** UnplannedSuggestion */
         UnplannedSuggestion: {
             /** Id */
@@ -5026,38 +5114,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimilarUncategorized"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_batches_api_transactions_batches_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Profile-Id"?: number | null;
-                "X-Profile-Unlock"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -6113,6 +6169,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfirmResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_import_batches_api_upload_batches_get: {
+        parameters: {
+            query?: {
+                /** @description Comptes, séparés par des virgules */
+                account_ids?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Profile-Id"?: number | null;
+                "X-Profile-Unlock"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportBatchList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_import_api_upload_batches__batch_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Profile-Id"?: number | null;
+                "X-Profile-Unlock"?: string | null;
+            };
+            path: {
+                batch_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UndoImportOut"];
                 };
             };
             /** @description Validation Error */
@@ -8686,6 +8813,7 @@ export interface operations {
             };
             header?: {
                 "X-Profile-Id"?: number | null;
+                "X-Profile-Unlock"?: string | null;
             };
             path?: never;
             cookie?: never;

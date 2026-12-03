@@ -12,6 +12,17 @@ export interface DetectResponse {
   column_guesses: Record<string, string>;
   /** 0..1 confidence that the guesses cover the essential fields. */
   confidence: number;
+  /** The currency the file declares in a column (« Devise »…), if any. */
+  file_currency?: string | null;
+  /** The account the file's own rows point at, when one clearly wins: rows
+   *  already there (`duplicates`), or a balance that continues where it stops. */
+  suggested_account?: SuggestedAccount | null;
+}
+
+export interface SuggestedAccount {
+  account_id: number;
+  duplicates: number;
+  balance: boolean;
 }
 
 export interface ParsePreviewTransaction {
@@ -47,6 +58,8 @@ export interface ParsePreviewResponse {
   total: number;
   duplicates: number;
   skipped: SkippedReport;
+  /** The currency the file declares, to warn when the account is in another. */
+  file_currency?: string | null;
 }
 
 export interface ConfirmResponse {
@@ -55,6 +68,8 @@ export interface ConfirmResponse {
   total: number;
   categorized: number;
   unparsed: SkippedReport;
+  /** The import just made, to undo it at once; null when nothing was imported. */
+  batch_id?: number | null;
 }
 
 async function post<T>(url: string, form: FormData): Promise<T> {

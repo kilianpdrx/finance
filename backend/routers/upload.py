@@ -1,14 +1,15 @@
 import json
 import logging
 from typing import Optional
-from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException, Query
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from dependencies import current_profile_id
 from models import Transaction, BankProfile, Account, ImportBatch
-from schemas import ConfirmResponse, BankProfileOut, BankProfileCreate
+from schemas import ConfirmResponse, BankProfileOut, BankProfileCreate, ImportBatchList, ImportBatchOut, UndoImportOut
 from services.bank_detector import detect_bank, guess_columns, guess_confidence
+from services.import_account import file_currency, suggest_account
 from services.csv_parser import parse_csv
 from services.categorizer import categorize_batch, evaluate_rules_batch
 from services.category_source import manual_source, rule_source
@@ -131,10 +132,16 @@ async def detect(
     logger.info("Raw headers extracted: %s", raw_headers)
 
     profile = await detect_bank(file_bytes, filename, db, pid)
+    currency = None
+    suggested = None
 
     if profile:
+        currency = file_currency(file_bytes, profile)
         try:
             transactions, _report = parse_csv(file_bytes, profile)
+            # The account the file itself points at (rows already there, a balance
+            # that continues), only among accounts in the file's currency.
+            suggested = await suggest_account(db, pid, transactions, currency)
             preview = [
                 {
                     "date": str(t.date),
@@ -167,6 +174,10 @@ async def detect(
         "detected": profile is not None,
         "column_guesses": column_guesses,
         "confidence": guess_confidence(column_guesses),
+        # What the file says of itself: its currency column, and the account its
+        # rows point at ({account_id, duplicates, balance}) when one clearly wins.
+        "file_currency": currency,
+        "suggested_account": suggested,
     }
 
 
@@ -280,6 +291,9 @@ async def parse_preview(
         # Rows the parser had to drop, so the UI can explain a short import
         # instead of silently showing fewer transactions than the file contains.
         "skipped": report.as_dict(),
+        # The currency the file declares, so the review can say when the chosen
+        # account is in another one (a CHF statement aimed at a EUR account).
+        "file_currency": file_currency(file_bytes, profile),
     }
 
 
@@ -478,8 +492,10 @@ async def confirm(
             categorized += 1
 
     batch.transaction_count = imported
+    batch_id = batch.id
     if imported == 0:
         await db.delete(batch)
+        batch_id = None
     # A saved bank profile remembers where its files go: the next preview opens there.
     if isinstance(profile, BankProfile) and profile.id is not None:
         profile.last_account_id = account_id
@@ -491,5 +507,95 @@ async def confirm(
 
     return ConfirmResponse(
         imported=imported, skipped=skipped, total=imported + skipped,
-        categorized=categorized, unparsed=report.as_dict(),
+        categorized=categorized, unparsed=report.as_dict(), batch_id=batch_id,
     )
+
+
+# ── Imports: what each one brought, and undoing one ───────────────────────────
+
+def _account_filter(account_ids: Optional[str]) -> list[int]:
+    try:
+        return [int(x) for x in (account_ids or "").split(",") if x.strip()]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="account_ids : une liste d'identifiants séparés par des virgules.")
+
+
+@router.get("/batches", response_model=ImportBatchList)
+async def list_import_batches(
+    account_ids: Optional[str] = Query(None, description="Comptes, séparés par des virgules"),
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db),
+    pid: int = Depends(current_profile_id),
+):
+    """Imports, most recent first, with what is left of each: its rows still
+    there, how many have a category, how many were changed by hand since. An
+    import whose rows are all gone is not listed — there is nothing left to see
+    or to undo."""
+    edited = or_(Transaction.category_source == "manual", Transaction.is_manually_reviewed.is_(True),
+                 Transaction.is_manually_edited.is_(True))
+    q = (
+        select(
+            ImportBatch.id, ImportBatch.filename, ImportBatch.created_at, ImportBatch.account_id,
+            Account.name, Account.bank_name, Account.currency,
+            func.count(Transaction.id),
+            func.sum(case((Transaction.category_id.is_not(None), 1), else_=0)),
+            func.sum(case((edited, 1), else_=0)),
+        )
+        .join(Transaction, Transaction.import_batch_id == ImportBatch.id)
+        .join(Account, Account.id == ImportBatch.account_id)
+        .where(ImportBatch.profile_id == pid, Transaction.profile_id == pid)
+        .group_by(ImportBatch.id)
+    )
+    accounts = _account_filter(account_ids)
+    if accounts:
+        q = q.where(ImportBatch.account_id.in_(accounts))
+    total = (await db.execute(select(func.count()).select_from(q.subquery()))).scalar() or 0
+    rows = (await db.execute(
+        q.order_by(ImportBatch.created_at.desc(), ImportBatch.id.desc()).limit(limit).offset(offset)
+    )).all()
+    return ImportBatchList(total=total, items=[
+        ImportBatchOut(
+            id=r[0], filename=r[1], created_at=r[2], account_id=r[3], account_name=r[4],
+            account_bank=r[5], account_currency=r[6], transactions=r[7],
+            categorized=r[8] or 0, edited=r[9] or 0,
+        ) for r in rows
+    ])
+
+
+@router.delete("/batches/{batch_id}", response_model=UndoImportOut)
+async def undo_import(
+    batch_id: int,
+    db: AsyncSession = Depends(get_db),
+    pid: int = Depends(current_profile_id),
+):
+    """Undo one import: its transactions go, and the import with them; the file
+    can be imported again (into the right account, typically).
+
+    A transaction elsewhere that the transfer detector had PAIRED with one of
+    them loses that pairing and its transfer mark: the pairing came from rows
+    that should not have been there. Detection then runs again, so a real
+    transfer finds its real other half. Categories, rules and every other
+    import are left as they are."""
+    batch = (await db.execute(select(ImportBatch).where(
+        ImportBatch.id == batch_id, ImportBatch.profile_id == pid))).scalar_one_or_none()
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Import introuvable")
+
+    own = select(Transaction.id).where(Transaction.import_batch_id == batch.id, Transaction.profile_id == pid)
+    unpaired = (await db.execute(
+        update(Transaction)
+        .where(Transaction.profile_id == pid, Transaction.transfer_pair_id.in_(own),
+               Transaction.import_batch_id.is_distinct_from(batch.id))
+        .values(transfer_pair_id=None, is_internal_transfer=False)
+    )).rowcount or 0
+    removed = (await db.execute(
+        Transaction.__table__.delete().where(Transaction.import_batch_id == batch.id, Transaction.profile_id == pid)
+    )).rowcount or 0
+    await db.delete(batch)
+    await db.commit()
+    logger.info("Import %d undone: %d transaction(s) removed, %d transfer(s) unpaired", batch_id, removed, unpaired)
+
+    if unpaired:
+        await detect_internal_transfers(db, pid)
+    return UndoImportOut(removed=removed, unpaired=unpaired)

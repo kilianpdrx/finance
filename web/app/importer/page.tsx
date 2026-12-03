@@ -1,18 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, FolderOpen, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { CheckCircle2, FolderOpen, Loader2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ColumnMappingStep } from "@/components/importer/column-mapping-step";
 import { ReviewStep } from "@/components/importer/review-step";
 import { HoldingsImportReview, type DuplicateAction } from "@/components/investments/holdings-import-review";
 import {
-  useAccounts, useCategories,
+  useAccounts, useCategories, useUndoImport,
   holdingsImportPreview, holdingsImportConfirm,
   type HoldingsImportPreviewResponse, type HoldingsImportConfirmResponse,
 } from "@/lib/api/hooks";
 import { uploadApi, type DetectResponse, type ParsePreviewTransaction, type ConfirmResponse, type SkippedReport } from "@/lib/api/upload";
+import { accountHint, chooseImportAccount, importWarnings, type ImportAccountChoice } from "@/lib/import-account";
+import { undoImportMessage } from "@/lib/imports";
 import { cn } from "@/lib/utils";
 
 type Step = "drop" | "mapping" | "review" | "holdings-review" | "done";
@@ -44,16 +49,16 @@ export default function ImporterPage() {
   const [holdingsPreview, setHoldingsPreview] = useState<HoldingsImportPreviewResponse | null>(null);
   const [holdingsActions, setHoldingsActions] = useState<Record<string, DuplicateAction>>({});
   const [holdingsResult, setHoldingsResult] = useState<HoldingsImportConfirmResponse | null>(null);
+  // Why the review opened on its account (lib/import-account.ts), and the
+  // currency the file declares — for the hint and the warnings beside « Importer ».
+  const [accountChoice, setAccountChoice] = useState<ImportAccountChoice | null>(null);
+  const [fileCurrency, setFileCurrency] = useState<string | null>(null);
+  const undo = useUndoImport();
+  const confirmDialog = useConfirm();
 
-  // The destination account is chosen in the review step (after parsing), not
-  // before. Default to the first current account so the bank-CSV pipeline runs.
-  useEffect(() => {
-    if (accounts.length > 0 && !selectedAccount) {
-      const firstCourant = accounts.find((a) => a.account_type === "courant") ?? accounts[0];
-      setSelectedAccount(String(firstCourant.id));
-    }
-  }, [accounts, selectedAccount]);
-
+  // The destination account is chosen in the review step, from what the file
+  // shows — never a default: the first current account used to be preselected,
+  // and a UBS file (CHF) went into a Crédit Mutuel account (EUR) uncategorised.
   const selectedAccObj = accounts.find((a) => String(a.id) === selectedAccount);
   const isInvestmentTarget = selectedAccObj?.account_type === "investissement";
 
@@ -63,6 +68,7 @@ export default function ImporterPage() {
       const res = await uploadApi.parsePreview(f, { ...opts, accountId: account ? Number(account) : undefined });
       setPreviewTxns(res.transactions);
       setPreviewSkipped(res.skipped);
+      setFileCurrency(res.file_currency ?? null);
       setPreviewOpts(opts);
       setStep("review");
     } catch (e) {
@@ -115,12 +121,17 @@ export default function ImporterPage() {
     try {
       const res = await uploadApi.detect(f);
       setDetected(res);
-      // This bank's files went to that account last time: open there, so its
-      // account-bound rules and the duplicate check run against it.
-      const remembered = res.profile?.last_account_id;
-      const account = remembered != null && accounts.some((a) => a.id === remembered) ? String(remembered) : selectedAccount;
-      if (account !== selectedAccount) setSelectedAccount(account);
-      if (res.detected && res.profile) await goToReview(f, { profileId: res.profile.id }, account);
+      // The account the file's own rows point at, else where this bank's files
+      // went last time (unless the file's currency says otherwise), else none:
+      // the account-bound rules and the duplicate check run against it.
+      const choice = chooseImportAccount({
+        suggested: res.suggested_account, remembered: res.profile?.last_account_id,
+        fileCurrency: res.file_currency, accounts,
+      });
+      setAccountChoice(choice);
+      setFileCurrency(res.file_currency ?? null);
+      setSelectedAccount(choice.accountId);
+      if (res.detected && res.profile) await goToReview(f, { profileId: res.profile.id }, choice.accountId);
       else setStep("mapping");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur de détection");
@@ -187,6 +198,27 @@ export default function ImporterPage() {
     setStep("drop"); setFile(null); setInputKey((k) => k + 1); setDetected(null);
     setResult(null); setError(""); setMapping(null); setPreviewTxns([]); setPreviewSkipped(undefined);
     setHoldingsPreview(null); setHoldingsActions({}); setHoldingsResult(null);
+    // The next file chooses its own account: never the one this file went to.
+    setSelectedAccount(""); setAccountChoice(null); setFileCurrency(null);
+  };
+
+  /** Right after an import: take it back whole (the wrong account, typically). */
+  const undoThisImport = async () => {
+    if (!result?.batch_id) return;
+    const ok = await confirmDialog({
+      title: "Annuler cet import ?",
+      description: undoImportMessage({ transactions: result.imported, filename: file?.name, account_name: selectedAccObj?.name ?? "ce compte" }),
+      confirmLabel: "Annuler l'import",
+      destructive: true,
+    });
+    if (!ok) return;
+    undo.mutate(result.batch_id, {
+      onSuccess: (r) => {
+        toast.success(`Import annulé : ${r.removed} transaction${r.removed > 1 ? "s" : ""} retirée${r.removed > 1 ? "s" : ""}.`);
+        reset();
+      },
+      onError: (e) => toast.error(e instanceof Error ? e.message : "Erreur"),
+    });
   };
 
   if (step === "done" && holdingsResult) {
@@ -212,8 +244,19 @@ export default function ImporterPage() {
             <p>{result.categorized ?? 0} catégorisée(s) automatiquement · {result.imported - (result.categorized ?? 0)} sans catégorie</p>
           )}
           <p>{result.skipped} doublon(s) ignoré(s)</p>
+          {selectedAccObj && <p>dans {selectedAccObj.name} ({selectedAccObj.currency})</p>}
         </div>
-        <Button className="mt-8" onClick={reset}>Importer un autre fichier</Button>
+        <div className="mt-8 flex flex-wrap justify-center gap-2">
+          <Button onClick={reset}>Importer un autre fichier</Button>
+          {result.batch_id != null && (
+            <Button variant="outline" className="gap-1.5" disabled={undo.isPending} onClick={undoThisImport}>
+              <Undo2 className="size-4" /> Annuler cet import
+            </Button>
+          )}
+        </div>
+        <Link href="/transactions?tab=imports" className="mt-4 inline-block text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          Voir les imports dans Transactions
+        </Link>
       </div>
     );
   }
@@ -257,6 +300,9 @@ export default function ImporterPage() {
         skipped={previewSkipped}
         selectedAccount={selectedAccount} onSelectAccount={changeReviewAccount} refreshing={refreshing}
         loading={loading} error={error} onConfirm={handleConfirm}
+        fileCurrency={fileCurrency}
+        accountHint={accountHint(accountChoice, selectedAccount, accounts, detected?.profile?.name)}
+        warnings={importWarnings({ fileCurrency, account: selectedAccObj, profileName: detected?.profile?.name })}
         onBack={() => { setError(""); if (detected && !detected.detected) setStep("mapping"); else reset(); }}
       />
     );

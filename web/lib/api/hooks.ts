@@ -25,18 +25,11 @@ export type AnalyticsSummary = components["schemas"]["AnalyticsSummary"];
 export type CashFlowMonth = components["schemas"]["CashFlowMonth"];
 export type CategoryBreakdown = components["schemas"]["CategoryBreakdown"];
 export type RecurringTransaction = components["schemas"]["RecurringTransaction"];
+export type ImportBatch = components["schemas"]["ImportBatchOut"];
 export type BudgetFullResponse = components["schemas"]["BudgetFullResponse"];
 export type BudgetTableRow = components["schemas"]["BudgetTableRow"];
 export type BankProfile = components["schemas"]["BankProfileOut"];
 export type Snapshot = components["schemas"]["AccountBalanceSnapshotOut"];
-export interface ImportBatch {
-  id: number;
-  account_id: number;
-  account_name: string | null;
-  filename: string | null;
-  transaction_count: number;
-  created_at: string;
-}
 
 export type NetWorthPoint = { month: string; total: number } & Record<string, number | string>;
 export interface SpendingTrend {
@@ -314,6 +307,22 @@ export function useRecurring(accountIds?: string | null, income = false, enabled
 export function useRecurringUncovered(accountIds?: string | null, income = false, enabled = true) {
   return useQuery({ queryKey: ["analytics", "recurring-uncovered", accountIds, income], enabled, queryFn: () => unwrap(api.GET("/api/analytics/recurring-uncovered", { params: { query: { account_ids: accountIds ?? undefined, income } } })) as Promise<RecurringTransaction[]> });
 }
+/** Transactions → Imports: one item per import, most recent first, with what is
+ *  left of it (rows still there, categorised, changed by hand since). */
+export function useImportBatches(accountIds?: string | null, limit = 20, enabled = true) {
+  return useQuery({
+    queryKey: ["import-batches", accountIds, limit], enabled,
+    queryFn: () => unwrap(api.GET("/api/upload/batches", { params: { query: { account_ids: accountIds ?? undefined, limit } } })),
+  });
+}
+/** Undo one import: its transactions go; the file can be imported again. */
+export function useUndoImport() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: (batchId: number) => unwrap(api.DELETE("/api/upload/batches/{batch_id}", { params: { path: { batch_id: batchId } } })),
+    onSuccess: () => invalidate("import-batches", "transactions", "analytics", "budget-full", "budget-plan", "accounts", "payroll"),
+  });
+}
 export function useBudgetFull(year: number | undefined, accountIds?: string | null) {
   return useQuery({
     queryKey: ["budget-full", year, accountIds],
@@ -376,9 +385,6 @@ export async function fetchSimilarUncategorized(transactionId: number, categoryI
   }))) as SimilarUncategorized;
 }
 
-export function useImportBatches() {
-  return useQuery({ queryKey: ["transactions", "batches"], queryFn: () => unwrap(api.GET("/api/transactions/batches")) as Promise<ImportBatch[]> });
-}
 export function useAllRules() {
   return useQuery({ queryKey: ["rules"], queryFn: () => unwrap(api.GET("/api/categories/rules/all")) });
 }

@@ -751,6 +751,32 @@ class ConfirmResponse(BaseModel):
     # Rows the parser could not read at all (malformed line, unreadable date/amount).
     # Distinct from `skipped`, which counts successfully-parsed duplicates.
     unparsed: dict = {}
+    # The import just made, so it can be undone at once (None: nothing was imported).
+    batch_id: Optional[int] = None
+
+
+class ImportBatchOut(BaseModel):
+    """One import, as Transactions → Imports lists it: what is left of it now."""
+    id: int
+    filename: Optional[str] = None
+    created_at: datetime            # UTC
+    account_id: int
+    account_name: str
+    account_bank: Optional[str] = None
+    account_currency: str
+    transactions: int               # rows of this import still there
+    categorized: int
+    edited: int                     # changed by hand since: a chosen category, « vérifié », a corrected field
+
+
+class ImportBatchList(BaseModel):
+    items: List[ImportBatchOut]
+    total: int
+
+
+class UndoImportOut(BaseModel):
+    removed: int                    # transactions taken out
+    unpaired: int                   # transfers elsewhere that had been paired with one of them
 
 
 # ── Holdings ─────────────────────────────────────────────────────────────────

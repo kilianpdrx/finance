@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from dependencies import current_profile_id
-from models import Transaction, Account, Category, ImportBatch
+from models import Transaction, Account, Category
 from schemas import (
     TransactionOut, TransactionUpdate, TransactionMeta, TransactionCreateManual,
     UncategorizedGroup, SimilarUncategorized,
@@ -452,26 +452,6 @@ async def similar_uncategorized(
     )
 
 
-@router.get("/batches")
-async def list_batches(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
-    result = await db.execute(
-        select(ImportBatch)
-        .options(selectinload(ImportBatch.account))
-        .where(ImportBatch.profile_id == pid)
-        .order_by(ImportBatch.created_at.desc())
-    )
-    batches = result.scalars().all()
-    return [
-        {
-            "id": b.id,
-            "account_id": b.account_id,
-            "account_name": b.account.name if b.account else None,
-            "filename": b.filename,
-            "transaction_count": b.transaction_count,
-            "created_at": b.created_at.isoformat() if b.created_at else None,
-        }
-        for b in batches
-    ]
 
 
 @router.post("/detect-transfers", status_code=200)
