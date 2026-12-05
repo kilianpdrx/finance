@@ -629,7 +629,12 @@ class EnvelopeOut(BaseModel):
     name: str
     kind: EnvelopeKind
     category_ids: List[int]
-    amount_cents: int                 # in force for the month shown
+    amount_cents: int                 # in force for the month shown — a target only when `in_force`
+    # The month has a target. False before the plan's start or before its first
+    # amount: the screens say so instead of comparing with anything, and
+    # `amount_cents` is then only the amount saved at that time (0 before the
+    # first one) — what the editor starts from, and what saving compares with.
+    in_force: bool
     detailed: bool                    # the amount is the sum of its lines (categories and sub-lines)
     categories: List[EnvelopeCategoryOut]
     lines: List[EnvelopeLineOut]      # sub-lines that are not categories
@@ -677,6 +682,10 @@ class EvolutionRow(BaseModel):
     kind: str                         # an envelope kind, or "outside" / "remainder"
     reference_cents: Optional[int]    # today's amount, drawn as the dashed line
     cells: List[EvolutionCell]
+    # An envelope's categories: what its cells add up, so a click can list the
+    # transactions (membership is not versioned — every month reads today's).
+    # Empty for the provision (it holds the marked expenses) and the other rows.
+    category_ids: List[int] = []
 
 
 class BudgetEvolutionOut(BaseModel):

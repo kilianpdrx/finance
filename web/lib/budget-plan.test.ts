@@ -4,7 +4,10 @@ import {
   fillWithTypical, fitsKind, isDetailed, isMinimum, monthPace, moveCategory, planTotals, removeLine, setCategoryAmount, setLine, standing,
   type DraftEnvelope,
 } from './budget-plan';
-import { setStartPart, startYears } from './budget-plan';
+import {
+  detailDiffers, envelopeSelection, evolutionSelection, monthAdd, monthPhrase, monthTitle, planInForce, planMonths, setStartPart, startYears,
+} from './budget-plan';
+import { cellTransactions, monthSpan, periodRange } from './budget';
 
 describe('budget-plan.ts', () => {
   describe('monthPace', () => {
@@ -224,5 +227,117 @@ describe('le début du plan', () => {
     expect(setStartPart('', { year: '2025' }, today)).toBe('2025-01');
     expect(setStartPart('2025-06', { year: '2024' }, today)).toBe('2024-06');
     expect(setStartPart('2025-06', { month: '11' }, today)).toBe('2025-11');
+  });
+});
+
+describe('le mois affiché dans le Plan', () => {
+  it('avance et recule de mois en mois, années comprises', () => {
+    expect(monthAdd('2026-11', 3)).toBe('2027-02');
+    expect(monthAdd('2026-01', -1)).toBe('2025-12');
+    expect(monthAdd('2026-06', -18)).toBe('2024-12');
+  });
+
+  it('propose de la première transaction du compte aux douze mois du tableau', () => {
+    const months = planMonths('2026-12', '2026-03', null);
+    expect(months[0]).toBe('2026-03');
+    expect(months.at(-1)).toBe('2027-11');                         // the budget table's window: 11 months ahead
+    expect(months).toHaveLength(10 + 11);
+    expect(new Set(months).size).toBe(months.length);
+    expect(planMonths('2026-12', '2026-03', '2025-11')[0]).toBe('2025-11');   // a start before the first transaction
+    expect(planMonths('2026-12', null, null, 0)).toEqual(['2026-12']);       // no transaction yet
+  });
+
+  it('nomme le mois en titre et dans une phrase', () => {
+    expect(monthTitle('2026-12')).toBe('Décembre 2026');
+    expect(monthTitle('2027-08')).toBe('Août 2027');
+    expect(monthPhrase('2026-12', '2026-12')).toBe('ce mois-ci');
+    expect(monthPhrase('2026-03', '2026-12')).toBe('en mars 2026');
+    expect(monthPhrase('2027-01', '2026-12')).toBe('en janvier 2027');
+  });
+
+  it('avant le plan, rien n\'est comparé', () => {
+    expect(planInForce([{ in_force: false }, { in_force: false }])).toBe(false);
+    expect(planInForce([{ in_force: false }, { in_force: true }])).toBe(true);
+    expect(planInForce([])).toBe(false);
+  });
+
+  it('signale un détail d\'aujourd\'hui qui ne fait pas le montant du mois', () => {
+    const e = {
+      detailed: true, in_force: true, amount_cents: 500_00,
+      categories: [{ category_id: 1, amount_cents: 300_00 }, { category_id: 2, amount_cents: null }],
+      lines: [{ id: 1, name: 'Épargne', amount_cents: 200_00 }],
+    } as unknown as Parameters<typeof detailDiffers>[0];
+    expect(detailDiffers(e)).toBe(false);                          // 300 + 200: the month's amount
+    expect(detailDiffers({ ...e, amount_cents: 450_00 })).toBe(true);
+    expect(detailDiffers({ ...e, amount_cents: 450_00, in_force: false })).toBe(false);   // no amount that month: nothing to say
+    expect(detailDiffers({ ...e, amount_cents: 450_00, detailed: false })).toBe(false);
+  });
+});
+
+describe('les transactions d\'une enveloppe, comme le plan les compte', () => {
+  // A month of one account; the request already left out the internal transfers.
+  const txns = [
+    { id: 1, category_id: 10, account_id: 1, is_debit: true, is_unplanned: null, amount_cents: 60_00 },
+    { id: 2, category_id: 10, account_id: 1, is_debit: false, is_unplanned: null, amount_cents: 12_00 },   // a refund: counted, as in the table
+    { id: 3, category_id: 10, account_id: 1, is_debit: true, is_unplanned: true, amount_cents: 900_00 },  // marked: the provision's
+    { id: 4, category_id: 11, account_id: 1, is_debit: true, is_unplanned: false, amount_cents: 45_00 },  // « c'est normal »: stays
+    { id: 5, category_id: 12, account_id: 1, is_debit: true, is_unplanned: true, amount_cents: 300_00 },  // marked, another category
+    { id: 6, category_id: null, account_id: 1, is_debit: true, is_unplanned: true, amount_cents: 80_00 }, // marked, no category
+    { id: 7, category_id: 12, account_id: 1, is_debit: true, is_unplanned: null, amount_cents: 70_00 },   // outside the envelope
+    { id: 8, category_id: 10, account_id: 1, is_debit: false, is_unplanned: true, amount_cents: 5_00 },   // a credit is never « imprévu »
+  ];
+  const listed = (sel: { categoryIds: number[]; unplanned?: 'only' | 'exclude' }) =>
+    cellTransactions(txns, sel.categoryIds, null, sel.unplanned);
+  const ids = (rows: { id: number }[]) => rows.map((r) => r.id);
+  const sum = (rows: { amount_cents: number }[]) => rows.reduce((s, r) => s + r.amount_cents, 0);
+
+  const courses = envelopeSelection({ rowKey: 'envelope-3', name: 'Courses', kind: 'expense', categoryIds: [10, 11] }, '2026-06');
+  const provision = envelopeSelection({ rowKey: 'unplanned', name: 'Imprévus', kind: 'unplanned', categoryIds: [] }, '2026-06');
+
+  it('une enveloppe : ses catégories, sans les dépenses marquées « imprévu »', () => {
+    expect(ids(listed(courses))).toEqual([1, 2, 4, 8]);
+    expect(sum(listed(courses))).toBe(60_00 + 12_00 + 45_00 + 5_00);   // what `realised_cents` adds up
+    expect(courses).toMatchObject({ key: 'envelope-3:2026-06', period: '2026-06', label: 'Courses', unplanned: 'exclude' });
+  });
+
+  it('la provision : exactement les dépenses marquées, quelle que soit leur catégorie', () => {
+    expect(ids(listed(provision))).toEqual([3, 5, 6]);
+    expect(sum(listed(provision))).toBe(900_00 + 300_00 + 80_00);       // `unplanned_cents`
+    expect(provision.unplanned).toBe('only');
+  });
+
+  it('Évolution liste ce que liste le Plan, pour le mois cliqué', () => {
+    const row = { key: 'envelope-3', name: 'Courses', kind: 'expense', category_ids: [10, 11] };
+    expect(evolutionSelection(row, '2026-06')).toEqual(courses);
+    expect(evolutionSelection(row, '2026-05')?.period).toBe('2026-05');
+    expect(evolutionSelection({ key: 'unplanned', name: 'Imprévus', kind: 'unplanned', category_ids: [] }, '2026-06')).toEqual(provision);
+  });
+
+  it('une ligne d\'Évolution liste tous les mois affichés, comme ses cellules réunies', () => {
+    const row = { key: 'envelope-3', name: 'Courses', kind: 'expense', category_ids: [10, 11] };
+    const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+    const whole = evolutionSelection(row, monthSpan(months[0], months[months.length - 1]))!;
+    expect(whole).toMatchObject({ key: 'envelope-3:2026-07..2026-12', period: '2026-07..2026-12', unplanned: 'exclude', categoryIds: [10, 11] });
+    expect(periodRange(whole.period)).toEqual({ date_from: '2026-07-01', date_to: '2026-12-31' });   // the one request covers them all
+    // Over the period's rows, the same filter as each month's: the list is the months' lists put together.
+    const year = [
+      { id: 1, date: '2026-07-04', category_id: 10, account_id: 1, is_debit: true, is_unplanned: null },
+      { id: 2, date: '2026-10-14', category_id: 11, account_id: 1, is_debit: true, is_unplanned: true },
+      { id: 3, date: '2026-12-02', category_id: 11, account_id: 1, is_debit: false, is_unplanned: null },
+      { id: 4, date: '2026-09-09', category_id: 12, account_id: 1, is_debit: true, is_unplanned: null },
+    ];
+    const byMonth = months.flatMap((m) => {
+      const sel = evolutionSelection(row, m)!;
+      return cellTransactions(year.filter((t) => t.date.startsWith(m)), sel.categoryIds, null, sel.unplanned);
+    });
+    expect(cellTransactions(year, whole.categoryIds, null, whole.unplanned).map((t) => t.id).sort())
+      .toEqual(byMonth.map((t) => t.id).sort());
+    expect(byMonth.map((t) => t.id).sort()).toEqual([1, 3]);
+  });
+
+  it('les lignes qui ne sont pas une enveloppe ne listent rien', () => {
+    for (const [key, kind] of [['outside_spent', 'outside'], ['outside_received', 'outside'], ['remainder', 'remainder']]) {
+      expect(evolutionSelection({ key, name: key, kind, category_ids: [] }, '2026-06')).toBeNull();
+    }
   });
 });

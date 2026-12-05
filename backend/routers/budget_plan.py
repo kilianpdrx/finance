@@ -58,12 +58,17 @@ def _category_out(e: bp.Envelope, category_id: int, sums: bp.AccountSums, month:
 
 
 def _envelope_out(e: bp.Envelope, sums: bp.AccountSums, month: str, past: list[str]) -> EnvelopeOut:
-    amount = e.in_force(month) or 0
+    in_force = e.in_force(month)
+    # Outside the plan's months it is no target, but still the amount saved then:
+    # the editor starts from the current month's, and saving compares with it.
+    # Before a start month still to come every amount read 0, and saving the
+    # editor's figures unchanged wrote those 0s.
+    amount = in_force if in_force is not None else (bp.amount_in_force(e.amounts, month) or 0)
     usual, average, last = bp.history_stats(e, sums, past)
     members = set(e.category_ids)
     out = EnvelopeOut(
         id=e.id, name=e.name, kind=e.kind, category_ids=e.category_ids,
-        amount_cents=amount, detailed=e.detailed,
+        amount_cents=amount, in_force=in_force is not None, detailed=e.detailed,
         categories=[_category_out(e, c, sums, month, past) for c in e.category_ids],
         lines=[EnvelopeLineOut(id=i, name=name, amount_cents=cents) for i, name, cents in e.lines],
         note=e.note,
@@ -84,7 +89,9 @@ async def _plan_out(db: AsyncSession, pid: int, account: Account, month: str,
     """One month of a plan — the saved one, or a proposal that is not saved."""
     categories = await bp.profile_categories(db, pid)
     first_month = await bp.first_month_of(db, pid, account.id)
-    past = bp.history_months(month, first_month)
+    # A typical month is read from full months that happened: for a month still
+    # to come, the twelve before today, not months of zeros.
+    past = bp.history_months(min(month, bp.current_month()), first_month)
     # Far enough back for a typical month AND for the provision since January.
     first = min([*past, f"{month[:4]}-01", month])
     sums = await bp.load_sums(db, pid, account.id, first, month)
@@ -185,6 +192,7 @@ async def get_evolution(
             key="unplanned" if e.kind == bp.UNPLANNED else f"envelope-{e.id}", name=e.name, kind=e.kind,
             reference_cents=e.in_force(last),
             cells=[EvolutionCell(month=m, realised_cents=e.realised(sums, m), target_cents=e.target(sums, m)) for m in span],
+            category_ids=e.category_ids,
         ))
     if not any(e.kind == bp.UNPLANNED for e in envelopes) and any(sums.unplanned.get(m, 0) for m in span):
         # Marked expenses without a provision still have to show somewhere.

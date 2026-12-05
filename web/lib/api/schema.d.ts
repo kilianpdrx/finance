@@ -3305,6 +3305,8 @@ export interface components {
             category_ids: number[];
             /** Amount Cents */
             amount_cents: number;
+            /** In Force */
+            in_force: boolean;
             /** Detailed */
             detailed: boolean;
             /** Categories */
@@ -3351,6 +3353,11 @@ export interface components {
             reference_cents: number | null;
             /** Cells */
             cells: components["schemas"]["EvolutionCell"][];
+            /**
+             * Category Ids
+             * @default []
+             */
+            category_ids: number[];
         };
         /** GoalContributionCreate */
         GoalContributionCreate: {

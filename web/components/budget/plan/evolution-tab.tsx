@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartTooltip } from "@/components/charts/chart-tooltip";
+import { CellTransactions } from "@/components/budget/cell-transactions";
 import { useBudgetEvolution } from "@/lib/api/hooks";
-import { isMinimum, standing, type EvolutionRow, type Standing } from "@/lib/budget-plan";
+import { evolutionSelection, isMinimum, standing, type EvolutionRow, type Standing } from "@/lib/budget-plan";
+import { monthSpan } from "@/lib/budget";
 import { formatCents, formatCentsCompact, formatMonthLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,14 +37,27 @@ function cellState(row: EvolutionRow, realised: number, target: number | null | 
   return standing(row.kind, realised, target, monthOver);
 }
 
+/** The cell whose transactions are listed under the table. */
+const PICKED = "ring-2 ring-inset ring-brand";
+
 /** The plan over several months: one row per envelope, one column per month,
  *  and the curve of each row with today's amount as a dashed line. Clicking a
- *  row draws it full size above the table. Months before the plan existed show
- *  what happened, uncompared. */
+ *  row draws it full size above the table. For an envelope it also lists its
+ *  transactions under the table, as the plan counts them (the Plan tab's
+ *  list): of every month shown for the row, of one month for one of its
+ *  amounts. Months before the plan existed show what happened, uncompared. */
 export function EvolutionTab({ accountId }: { accountId: number }) {
   const [months, setMonths] = useState(6);
   const { data, isLoading } = useBudgetEvolution(accountId, months);
   const [picked, setPicked] = useState<string | null>(null);
+  // The envelope whose transactions are listed: one of its months, or (month
+  // null) every month shown — read from the data, so it follows 6 ↔ 12 mois.
+  const [cell, setCell] = useState<{ rowKey: string; month: string | null } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // A new list opens under the table, possibly out of sight: bring it in view.
+  useEffect(() => {
+    if (cell) listRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [cell]);
 
   if (isLoading || !data) return <Skeleton className="h-96 w-full rounded-2xl" />;
   // A plan shows from its start month on: none of the months asked may be left.
@@ -62,6 +77,20 @@ export function EvolutionTab({ accountId }: { accountId: number }) {
   const hasPlan = data.rows.some((r) => r.key.startsWith("envelope-") || (r.key === "unplanned" && r.reference_cents != null));
   const selected = data.rows.find((r) => r.key === picked) ?? data.rows[data.rows.length - 1];
   const over = (month: string) => month < data.current_month;
+  // What is listed, read from the current data: gone when the row or the month
+  // left the table (12 → 6 months, the plan saved again).
+  const listedRow = cell ? data.rows.find((r) => r.key === cell.rowKey) : undefined;
+  const listedCells = listedRow?.cells.filter((c) => cell?.month == null || c.month === cell.month) ?? [];
+  const listed = listedRow && listedCells.length > 0
+    ? evolutionSelection(listedRow, monthSpan(listedCells[0].month, listedCells[listedCells.length - 1].month))
+    : null;
+  const listedCents = listedCells.reduce((sum, c) => sum + c.realised_cents, 0);
+  const isListed = (row: EvolutionRow, month: string | null) => listed != null && cell?.rowKey === row.key && cell.month === month;
+  const pickCell = (row: EvolutionRow, month: string | null) => {
+    setPicked(row.key);
+    if (!evolutionSelection(row, month ?? data.current_month)) return;   // not an envelope: the chart only
+    setCell(isListed(row, month) ? null : { rowKey: row.key, month });
+  };
 
   const chart = selected.cells.map((c) => ({
     month: c.month,
@@ -137,14 +166,22 @@ export function EvolutionTab({ accountId }: { accountId: number }) {
             </thead>
             <tbody>
               {data.rows.map((row) => (
-                <tr key={row.key} onClick={() => setPicked(row.key)} aria-selected={row.key === selected.key}
+                <tr key={row.key} onClick={() => pickCell(row, null)} aria-selected={row.key === selected.key}
                   className={cn("cursor-pointer border-b border-border last:border-0 hover:bg-muted/50",
                     row.key === selected.key && "bg-muted/60", row.kind === "remainder" && "font-semibold")}>
-                  <td className="px-4 py-2.5">
+                  <td className={cn("px-4 py-2.5", isListed(row, null) && PICKED)}>
                     {/* A real button, so a row can be picked from the keyboard too. */}
-                    <button type="button" className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); setPicked(row.key); }}>
-                      {row.name}
-                    </button>
+                    {evolutionSelection(row, data.current_month) ? (
+                      <button type="button" className="text-left hover:underline" aria-pressed={isListed(row, null)}
+                        title={`Voir ses transactions des ${data.months.length} mois affichés`}
+                        onClick={(e) => { e.stopPropagation(); pickCell(row, null); }}>
+                        {row.name}
+                      </button>
+                    ) : (
+                      <button type="button" className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); setPicked(row.key); }}>
+                        {row.name}
+                      </button>
+                    )}
                     {row.reference_cents != null && row.kind !== "remainder" && (
                       <span className="nums blurable block text-xs font-normal text-muted-foreground">
                         {isMinimum(row.kind) ? "objectif" : row.kind === "unplanned" ? "provision" : "plafond"} {formatCents(row.reference_cents, currency)}
@@ -153,15 +190,24 @@ export function EvolutionTab({ accountId }: { accountId: number }) {
                   </td>
                   {row.cells.map((c) => {
                     const state = cellState(row, c.realised_cents, c.target_cents, over(c.month));
+                    const tone = cn("nums blurable px-3 py-2.5 text-right",
+                      c.month === data.current_month && state === "none" && "text-muted-foreground",
+                      row.kind === "outside" && "text-muted-foreground",
+                      row.kind === "unplanned" && c.realised_cents > 0 && "text-warning",
+                      TONE[state]);
+                    const target = c.target_cents != null ? `Prévu : ${formatCents(c.target_cents, currency)}` : undefined;
+                    const amount = formatCents(c.realised_cents, currency, { sign: row.kind === "remainder" });
+                    // Only an envelope (or the provision) has transactions of its own to list.
+                    if (!evolutionSelection(row, c.month)) return <td key={c.month} title={target} className={tone}>{amount}</td>;
+                    const shown = isListed(row, c.month);
                     return (
-                      <td key={c.month}
-                        title={c.target_cents != null ? `Prévu : ${formatCents(c.target_cents, currency)}` : undefined}
-                        className={cn("nums blurable px-3 py-2.5 text-right",
-                          c.month === data.current_month && state === "none" && "text-muted-foreground",
-                          row.kind === "outside" && "text-muted-foreground",
-                          row.kind === "unplanned" && c.realised_cents > 0 && "text-warning",
-                          TONE[state])}>
-                        {formatCents(c.realised_cents, currency, { sign: row.kind === "remainder" })}
+                      <td key={c.month} className={cn("p-0", shown && PICKED)}>
+                        <button type="button" aria-pressed={shown}
+                          title={`${target ? `${target} · ` : ""}Voir les transactions de ${formatMonthLabel(c.month, { withYear: true })}`}
+                          onClick={(e) => { e.stopPropagation(); pickCell(row, c.month); }}
+                          className={cn(tone, "w-full hover:bg-muted hover:underline")}>
+                          {amount}
+                        </button>
                       </td>
                     );
                   })}
@@ -173,8 +219,19 @@ export function EvolutionTab({ accountId }: { accountId: number }) {
         </div>
         <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
           * mois en cours. En rouge : un plafond dépassé, ou un objectif manqué une fois le mois terminé. Les mois d&apos;avant le plan ne sont pas comparés.
+          Cliquez une enveloppe pour voir ses transactions des mois affichés, un de ses montants pour celles du mois.
         </p>
       </Card>
+
+      {listed && (
+        <div ref={listRef} className="scroll-mb-4">
+          <CellTransactions
+            selection={listed}
+            amounts={{ value_cents: listedCents, actual_cents: listedCents }}
+            accountId={accountId} accountIds={null} currency={currency} onClose={() => setCell(null)}
+          />
+        </div>
+      )}
     </div>
   );
 }

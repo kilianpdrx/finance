@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import type { CellSelection } from "@/lib/budget";
 
 /** The monthly budget plan of one account: a few envelopes read against what
  *  the budget table adds up. The arithmetic is done by the API
@@ -274,4 +275,81 @@ export function setStartPart(start: string, part: { month?: string; year?: strin
   const year = part.year ?? (start ? start.slice(0, 4) : String(today.getFullYear()));
   const month = part.month ?? (start ? start.slice(5, 7) : "01");
   return `${year}-${month}`;
+}
+
+// ── The month the Plan tab shows ────────────────────────────────────────────
+
+/** "2026-11" moved by `n` months. */
+export function monthAdd(ym: string, n: number): string {
+  const index = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
+}
+
+/** How far ahead the Plan tab goes: the budget table's own window, where
+ *  « Planifier » entries for the months to come are typed. */
+export const MONTHS_AHEAD = 11;
+
+/** The months the Plan tab offers, oldest first: from the account's first
+ *  transaction — or the plan's start, when it is earlier — to `ahead` months
+ *  after the current one. Months before the plan are in: they show what
+ *  happened, with nothing to compare it with. */
+export function planMonths(current: string, firstMonth?: string | null, startMonth?: string | null, ahead = MONTHS_AHEAD): string[] {
+  const from = [firstMonth, startMonth, current].filter((m): m is string => !!m).sort()[0];
+  const last = monthAdd(current, ahead);
+  const months: string[] = [];
+  for (let m = from; m <= last; m = monthAdd(m, 1)) months.push(m);
+  return months;
+}
+
+/** A month as a title: « Décembre 2026 ». */
+export function monthTitle(month: string): string {
+  const name = MONTH_NAMES[Number(month.slice(5, 7)) - 1];
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${month.slice(0, 4)}`;
+}
+
+/** A month in a sentence: « ce mois-ci », or « en mars 2026 ». */
+export function monthPhrase(month: string, current: string): string {
+  if (month === current) return "ce mois-ci";
+  return `en ${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
+/** Whether a month of the plan has anything to compare with: at least one
+ *  envelope had an amount then. Before the plan's start (or its first amount)
+ *  none had: the month shows what happened, and no target is made up. */
+export function planInForce(envelopes: Pick<Envelope, "in_force">[]): boolean {
+  return envelopes.some((e) => e.in_force);
+}
+
+/** An envelope's detail is today's (lines are not versioned) while its amount
+ *  is the month's: say so when, that month, they do not add up. */
+export function detailDiffers(e: Pick<Envelope, "detailed" | "in_force" | "amount_cents" | "categories" | "lines">): boolean {
+  if (!e.detailed || !e.in_force) return false;
+  const today = e.categories.reduce((s, c) => s + (c.amount_cents ?? 0), 0) + e.lines.reduce((s, l) => s + l.amount_cents, 0);
+  return today !== e.amount_cents;
+}
+
+// ── What a click on an envelope lists ──────────────────────────────────────
+
+/** The transactions an envelope counts in a period, as the plan counts them —
+ *  for `CellTransactions`: its categories, without the expenses marked
+ *  « imprévu », which belong to the provision; the provision lists exactly
+ *  them, whatever their category. The Plan tab and Évolution both build it
+ *  here, so a click lists the same rows in either. */
+export function envelopeSelection(
+  env: { rowKey: string; name: string; kind: string; categoryIds: number[] },
+  period: string,
+): CellSelection {
+  const provision = env.kind === "unplanned";
+  return {
+    key: `${env.rowKey}:${period}`, rowKey: env.rowKey, label: env.name, period,
+    categoryIds: provision ? [] : env.categoryIds,
+    unplanned: provision ? "only" : "exclude",
+  };
+}
+
+/** A month of an Évolution row, when the row is an envelope or the provision.
+ *  Null for the rows that are not one: outside the envelopes, the remainder. */
+export function evolutionSelection(row: Pick<EvolutionRow, "key" | "name" | "kind" | "category_ids">, period: string): CellSelection | null {
+  if (row.kind === "outside" || row.kind === "remainder") return null;
+  return envelopeSelection({ rowKey: row.key, name: row.name, kind: row.kind, categoryIds: row.category_ids }, period);
 }

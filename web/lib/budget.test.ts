@@ -5,6 +5,8 @@ import {
   cellTransactions,
   cellType,
   parentSubtotalRow,
+  monthSpan,
+  periodLabel,
   periodRange,
   selectionAmounts,
   signClass,
@@ -157,6 +159,20 @@ describe('periodRange — bornes d\'un mois ou d\'une année', () => {
     expect(periodRange('2026-12')).toEqual({ date_from: '2026-12-01', date_to: '2026-12-31' });
     expect(periodRange('2026-02')).toEqual({ date_from: '2026-02-01', date_to: '2026-02-28' });
     expect(periodRange('2028-02')).toEqual({ date_from: '2028-02-01', date_to: '2028-02-29' });
+  });
+
+  it('couvre une suite de mois, du premier jour du premier au dernier jour du dernier', () => {
+    expect(monthSpan('2026-07', '2026-12')).toBe('2026-07..2026-12');
+    expect(monthSpan('2026-07', '2026-07')).toBe('2026-07');                 // a month alone stays a month
+    expect(periodRange('2026-07..2026-12')).toEqual({ date_from: '2026-07-01', date_to: '2026-12-31' });
+    expect(periodRange('2025-11..2026-02')).toEqual({ date_from: '2025-11-01', date_to: '2026-02-28' });
+  });
+
+  it('nomme la période dans le panneau', () => {
+    expect(periodLabel('2026')).toBe('Année 2026');
+    expect(periodLabel('2026-10')).toBe('oct. 2026');
+    expect(periodLabel('2026-07..2026-12')).toBe('juil. – déc. 2026');
+    expect(periodLabel('2025-11..2026-04')).toBe('nov. 2025 – avr. 2026');
   });
 
   it('couvre l\'année entière pour une colonne Total', () => {

@@ -7,8 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EnvelopeBar } from "@/components/budget/plan/envelope-bar";
 import { api, unwrap } from "@/lib/api/client";
 import { useAccounts } from "@/lib/api/hooks";
-import { monthPace, type BudgetPlan } from "@/lib/budget-plan";
-import { formatMonthLabel } from "@/lib/format";
+import { DONE_LABEL, monthPace, monthPhrase, planInForce, type BudgetPlan } from "@/lib/budget-plan";
+import { formatCents, formatMonthLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** « Budget du mois »: the plan's bars, for a glance during the month. A plan
@@ -52,11 +52,19 @@ export function BudgetPlanWidget() {
         </div>
       </CardHeader>
       <CardContent>
+        {/* A plan starting later: this month has nothing to compare with. */}
+        {!planInForce(plan.envelopes) && plan.start_month && plan.month < plan.start_month && (
+          <p className="mb-3 text-xs text-muted-foreground">Le plan commence {monthPhrase(plan.start_month, plan.month)} : rien à comparer ce mois-ci.</p>
+        )}
         <ul aria-label="Budget du mois" className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
           {plan.envelopes.map((e) => (
             <li key={e.id} className="min-w-0 space-y-1.5">
               <p className="truncate text-sm font-medium">{e.name}</p>
-              <EnvelopeBar kind={e.kind} realised={e.realised_cents} target={e.amount_cents} pace={pace} currency={plan.currency} compact />
+              {e.in_force ? (
+                <EnvelopeBar kind={e.kind} realised={e.realised_cents} target={e.amount_cents} pace={pace} currency={plan.currency} compact />
+              ) : (
+                <p className="nums blurable text-[11px] text-muted-foreground">{formatCents(e.realised_cents, plan.currency)} {DONE_LABEL[e.kind]} · rien de prévu</p>
+              )}
             </li>
           ))}
         </ul>

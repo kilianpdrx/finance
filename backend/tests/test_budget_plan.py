@@ -823,3 +823,118 @@ async def test_a_plan_is_in_force_from_its_start_month(client: AsyncClient, seed
     for typed in ("2026-13", "janvier 2026"):     # Safari has no month field: whatever was typed came through
         bad = await _save(client, w, [_env("Courses", "expense", 400_00, [w["courses"]], id=envelope_id)], start=typed)
         assert bad.status_code == 422 and bad.json()["detail"] == "Mois attendu au format AAAA-MM."
+
+
+# ── Any month of the plan (Plan tab's month picker) ─────────────────────────
+
+async def test_any_month_reads_as_it_was(client: AsyncClient, seed_data: dict, db_session: AsyncSession, monkeypatch):
+    """The Plan tab can show another month than the current one: that month's
+    amounts, realised, « Planifier » entries and marked expenses — and, before
+    the plan, no target at all rather than a 0 to compare with."""
+    w = await _world(db_session, seed_data)
+    db_session.add_all([
+        _txn(w, "2026-03-05", 300_00, w["courses"]),
+        _txn(w, "2026-04-05", 410_00, w["courses"]),
+        _txn(w, "2026-04-06", 120_00, w["courses"], is_unplanned=True),     # marked in April: the provision's
+        _txn(w, "2026-05-05", 380_00, w["courses"]),
+        _txn(w, "2026-06-05", 90_00, w["courses"]),
+        PlannedExpense(profile_id=w["pid"], category_id=w["courses"], account_id=w["account"], month="2026-04", amount_cents=50_00),
+        PlannedExpense(profile_id=w["pid"], category_id=w["courses"], account_id=w["account"], month="2026-06", amount_cents=70_00),
+    ])
+    await db_session.commit()
+    monkeypatch.setattr(bp, "current_month", lambda: "2026-04")
+    saved = (await _save(client, w, [_env("Courses", "expense", 400_00, [w["courses"]]), _env("Imprévus", "unplanned", 100_00)])).json()
+    courses_id = next(e["id"] for e in saved["envelopes"] if e["name"] == "Courses")
+    monkeypatch.setattr(bp, "current_month", lambda: NOW)
+    await client.put(f"/api/budget-plan/envelopes/{courses_id}/amount", headers=w["h"], json={"amount_cents": 450_00})
+
+    march = await _plan(client, w, "2026-03")
+    assert [(e["name"], e["in_force"], e["amount_cents"]) for e in march["envelopes"]] == [
+        ("Courses", False, 0), ("Imprévus", False, 0)]             # before its first amount: nothing to compare with
+    assert _by_name(march)["Courses"]["realised_cents"] == 300_00   # what happened is still shown
+
+    april = await _plan(client, w, "2026-04")
+    courses, provision = _by_name(april)["Courses"], _by_name(april)["Imprévus"]
+    assert (courses["in_force"], courses["amount_cents"], courses["realised_cents"]) == (True, 400_00, 410_00)
+    assert [p["amount_cents"] for p in courses["planned"]] == [50_00] and courses["planned_cents"] == 50_00
+    assert (provision["realised_cents"], april["unplanned_cents"]) == (120_00, 120_00)
+    assert (provision["ytd_provision_cents"], provision["ytd_realised_cents"]) == (100_00, 120_00)   # April only: the provision began then
+
+    june = _by_name(await _plan(client, w, NOW))["Courses"]
+    assert (june["amount_cents"], june["realised_cents"], [p["amount_cents"] for p in june["planned"]]) == (450_00, 90_00, [70_00])
+
+    # With a start month, the months before it have no target either — the
+    # amount saved at the time still comes along, flagged as no target.
+    await _save(client, w, [_env("Courses", "expense", 450_00, [w["courses"]], id=courses_id)], start="2026-05")
+    assert [(e["in_force"], e["amount_cents"]) for e in (await _plan(client, w, "2026-04"))["envelopes"]] == [(False, 400_00)]
+    assert _by_name(await _plan(client, w, "2026-05"))["Courses"]["in_force"] is True
+
+
+async def test_a_month_to_come_reads_its_typical_month_from_the_past(client: AsyncClient, seed_data: dict, db_session: AsyncSession):
+    """Shown for a month still to come, an envelope keeps today's amount and its
+    « Planifier » entries; its typical month is the one of the months that
+    happened, not diluted by months of zeros not lived yet."""
+    w = await _world(db_session, seed_data)
+    db_session.add_all([
+        *[_txn(w, f"2026-{m:02d}-05", 300_00, w["courses"]) for m in range(1, 6)],
+        PlannedExpense(profile_id=w["pid"], category_id=w["courses"], account_id=w["account"], month="2026-11", amount_cents=80_00),
+    ])
+    await db_session.commit()
+    await _save(client, w, [_env("Courses", "expense", 350_00, [w["courses"]])])
+
+    today = _by_name(await _plan(client, w, NOW))["Courses"]
+    later = _by_name(await _plan(client, w, "2026-11"))["Courses"]   # Jan–Oct would be half zeros: a median of 150
+    assert (later["in_force"], later["amount_cents"], later["realised_cents"]) == (True, 350_00, 0)
+    assert (later["planned_cents"], [p["amount_cents"] for p in later["planned"]]) == (80_00, [80_00])
+    assert later["typical_cents"] == today["typical_cents"] == 300_00
+    assert later["categories"][0]["typical_cents"] == 300_00
+
+
+async def test_evolution_rows_say_which_categories_they_count(client: AsyncClient, seed_data: dict, db_session: AsyncSession):
+    """A click on an Évolution cell lists the envelope's transactions: the row
+    carries its categories. The provision and the rows that are no envelope
+    carry none — the provision lists the marked expenses instead."""
+    w = await _world(db_session, seed_data)
+    db_session.add_all([
+        _txn(w, "2026-06-03", 60_00, w["courses"]),
+        _txn(w, "2026-06-04", 70_00, w["loisirs"]),
+        _txn(w, "2026-06-05", 2500_00, w["salaire"], debit=False),
+    ])
+    await db_session.commit()
+    saved = (await _save(client, w, [
+        _env("Revenus", "income", 2500_00, [w["salaire"]]),
+        _env("Maison", "expense", 900_00, [w["loyer"], w["courses"]]),
+        _env("Imprévus", "unplanned", 100_00),
+    ])).json()
+    ids = {e["name"]: e["id"] for e in saved["envelopes"]}
+    evolution = (await client.get("/api/budget-plan/evolution", headers=w["h"],
+                                  params={"account_id": w["account"], "months": 2, "month": NOW})).json()
+    rows = {r["key"]: r["category_ids"] for r in evolution["rows"]}
+    assert rows == {
+        f"envelope-{ids['Revenus']}": [w["salaire"]],
+        f"envelope-{ids['Maison']}": sorted([w["loyer"], w["courses"]]),
+        "unplanned": [],
+        "outside_spent": [],              # loisirs is in no envelope
+        "remainder": [],
+    }
+
+
+async def test_a_start_to_come_keeps_the_amounts_the_editor_saves(client: AsyncClient, seed_data: dict, db_session: AsyncSession):
+    """A plan written now to start in September: this month has no target, yet
+    the editor opens on the amounts saved — they used to read 0, and saving the
+    editor unchanged wrote 0 from this month on."""
+    w = await _world(db_session, seed_data)
+    db_session.add(_txn(w, "2026-06-05", 90_00, w["courses"]))
+    await db_session.commit()
+    envelope_id = (await _save(client, w, [_env("Courses", "expense", 400_00, [w["courses"]])], start="2026-09")).json()["envelopes"][0]["id"]
+
+    now = _by_name(await _plan(client, w, NOW))["Courses"]
+    assert (now["in_force"], now["amount_cents"], now["realised_cents"]) == (False, 400_00, 90_00)
+
+    # What the editor sends back when nothing was changed: the figures it was given.
+    resaved = await _save(client, w, [_env("Courses", "expense", now["amount_cents"], [w["courses"]], id=envelope_id)], start="2026-09")
+    assert resaved.status_code == 200
+    rows = (await db_session.execute(select(BudgetEnvelopeAmount.effective_from, BudgetEnvelopeAmount.amount_cents))).all()
+    assert [tuple(r) for r in rows] == [(NOW, 400_00)]                # no 0 written from this month on
+    september = _by_name(await _plan(client, w, "2026-09"))["Courses"]
+    assert (september["in_force"], september["amount_cents"]) == (True, 400_00)

@@ -1,4 +1,5 @@
 import type { BudgetFullResponse, BudgetTableRow } from "./api/hooks";
+import { formatMonthLabel } from "./format";
 import { orderCategoryTree } from "./group";
 
 export interface MergedCell {
@@ -85,7 +86,8 @@ export interface CellSelection {
   rowKey: string;
   label: string;
   color?: string;
-  /** A month ("YYYY-MM") or a whole year ("YYYY", for a Total column). */
+  /** A month ("YYYY-MM"), a whole year ("YYYY", for a Total column), or a run
+   *  of months ("YYYY-MM..YYYY-MM", Évolution's visible months: `monthSpan`). */
   period: string;
   /** The categories the cell adds up: one, a parent with its sub-categories, or
    *  every category of a section for a TOTAL row. */
@@ -133,12 +135,32 @@ export function selectionAmounts(data: MergedBudget, sel: Pick<CellSelection, "r
   return { value_cents: value, actual_cents: actual };
 }
 
-/** First and last day of a period ("YYYY-MM" or "YYYY"), as ISO dates. */
+/** A run of months as one period: "2026-07..2026-12" (a month alone stays "2026-07"). */
+export function monthSpan(first: string, last: string): string {
+  return first === last ? first : `${first}..${last}`;
+}
+
+/** First and last day of a period ("YYYY-MM", "YYYY" or "YYYY-MM..YYYY-MM"), as ISO dates. */
 export function periodRange(period: string): { date_from: string; date_to: string } {
+  if (period.includes("..")) {
+    const [first, last] = period.split("..");
+    return { date_from: periodRange(first).date_from, date_to: periodRange(last).date_to };
+  }
   if (period.length === 4) return { date_from: `${period}-01-01`, date_to: `${period}-12-31` };
   const [y, m] = period.split("-").map(Number);
   const lastDay = new Date(y, m, 0).getDate();
   return { date_from: `${period}-01`, date_to: `${period}-${String(lastDay).padStart(2, "0")}` };
+}
+
+/** A period as the transactions panel names it: « Année 2026 », « oct. 2026 »,
+ *  « juil. – déc. 2026 », « nov. 2025 – avr. 2026 ». */
+export function periodLabel(period: string): string {
+  if (period.includes("..")) {
+    const [first, last] = period.split("..");
+    const from = formatMonthLabel(first, { withYear: first.slice(0, 4) !== last.slice(0, 4) });
+    return `${from} – ${formatMonthLabel(last, { withYear: true })}`;
+  }
+  return period.length === 4 ? `Année ${period}` : formatMonthLabel(period, { withYear: true });
 }
 
 /** The transactions a budget cell is made of, among those of its period.

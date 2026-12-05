@@ -14,8 +14,8 @@ import { CategorySelect } from "@/components/transactions/category-select";
 import { CategorySourceBadge } from "@/components/transactions/category-source-badge";
 import { api, unwrap } from "@/lib/api/client";
 import { useAllAccounts, useCategories, useTransactionMutations, type Transaction } from "@/lib/api/hooks";
-import { cellTransactions, periodRange, type CellAmounts, type CellSelection } from "@/lib/budget";
-import { formatCents, formatMonthLabel } from "@/lib/format";
+import { cellTransactions, periodLabel, periodRange, type CellAmounts, type CellSelection } from "@/lib/budget";
+import { formatCents } from "@/lib/format";
 
 /** Where the full label of the hovered row is shown (viewport coordinates). */
 interface HoverLabel {
@@ -84,9 +84,7 @@ export function CellTransactions({
     );
   }
 
-  const periodText = selection.period.length === 4
-    ? `Année ${selection.period}`
-    : formatMonthLabel(selection.period, { withYear: true });
+  const periodText = periodLabel(selection.period);
   const value = amounts?.value_cents ?? 0;
   const actual = amounts?.actual_cents ?? 0;
   const forecast = value - actual;

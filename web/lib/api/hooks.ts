@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, unwrap } from "./client";
 import type { components } from "./schema";
 import type { BudgetPlan, BudgetEvolution, CategoryStats, EnvelopeIn, UnplannedSuggestion } from "@/lib/budget-plan";
@@ -575,10 +575,13 @@ export function useBudgetMutation() {
 // ── Budget plan (envelopes per account) ───────────────────────────────────────
 // Every query sits under ["budget-plan"]: whatever changes what the plan reads
 // (a transaction, a category, an adjustment, a planned expense) invalidates it.
-export function useBudgetPlan(accountId: number | null, month?: string) {
+/** `month` left out: the current one. `keepPrevious`: while another month
+ *  loads, the one shown stays (flagged `isPlaceholderData`). */
+export function useBudgetPlan(accountId: number | null, month?: string, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   return useQuery({
     queryKey: ["budget-plan", "plan", accountId, month ?? null],
     enabled: accountId != null,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     queryFn: () => unwrap(api.GET("/api/budget-plan", { params: { query: { account_id: accountId as number, month } } })) as Promise<BudgetPlan>,
   });
 }
