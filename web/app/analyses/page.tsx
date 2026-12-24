@@ -156,16 +156,16 @@ export default function AnalysesPage() {
     queryKey: ["transactions", "category-top", detailCat?.id ?? "none", sel, q.date_from, q.date_to, income],
     enabled: detailCat != null,
     queryFn: async () => {
-      const rows = (await unwrap(api.GET("/api/transactions", {
+      return (await unwrap(api.GET("/api/transactions", {
         params: { query: {
           category_id: detailCat?.id ?? undefined,
           uncategorized: detailCat?.id == null ? true : undefined,
           account_id: sel === "all" ? undefined : sel,
           is_debit: !income, is_internal_transfer: false,
-          date_from: q.date_from ?? undefined, date_to: q.date_to ?? undefined, limit: 1000,
+          date_from: q.date_from ?? undefined, date_to: q.date_to ?? undefined,
+          sort_by: "amount", sort_dir: "desc", limit: 20,
         } },
       }))) as Transaction[];
-      return [...rows].sort((a, b) => b.amount_cents - a.amount_cents).slice(0, 20);
     },
   });
   const txnMutations = useTransactionMutations();

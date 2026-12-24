@@ -21,6 +21,17 @@ describe('TopExpenses', () => {
     expect(screen.getByText('Aucune dépense sur la période')).toBeInTheDocument();
   });
 
+  it('asks the server for the ten largest expenses, not the most recent ones', () => {
+    vi.mocked(useTransactions).mockReturnValue({ data: [] } as any);
+    vi.mocked(useCategories).mockReturnValue({ data: [] } as any);
+
+    render(<TopExpenses query={{ date_from: '2026-01-01', date_to: '2026-12-31' }} currency="EUR" />);
+    expect(useTransactions).toHaveBeenLastCalledWith({
+      date_from: '2026-01-01', date_to: '2026-12-31', is_debit: true, is_internal_transfer: false,
+      sort_by: 'amount', sort_dir: 'desc', limit: 10,
+    });
+  });
+
   it('renders top transactions ordered by amount descending', () => {
     vi.mocked(useCategories).mockReturnValue({
       data: [{ id: 1, name: 'Groceries' }],

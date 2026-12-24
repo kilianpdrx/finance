@@ -15,7 +15,10 @@ export function TopExpenses({ query }: { query: AnalyticsQuery; currency: string
     date_to: query.date_to,
     is_debit: true,
     is_internal_transfer: false,
-    limit: 1000,
+    // The server picks the ten: sorting the most recent ones here missed older, larger ones.
+    sort_by: "amount",
+    sort_dir: "desc",
+    limit: 10,
   });
   const { data: categories = [] } = useCategories();
   const catName = (id: number | null | undefined) =>
