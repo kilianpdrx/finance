@@ -107,7 +107,7 @@ export function ProfilesTab() {
     return (
       <Card>
         <EmptyState icon={FileSpreadsheet} title="Aucun profil bancaire" description="Créez un profil pour commencer à importer vos relevés ou positions." />
-        <div className="flex justify-center gap-3 pb-6">
+        <div className="flex flex-wrap justify-center gap-3 px-4 pb-6">
           <Button onClick={startCreateBankProfile} size="sm"><Plus className="mr-1.5 size-4" /> Créer un profil bancaire</Button>
           <Button onClick={startCreateInvestProfile} size="sm" variant="outline"><Plus className="mr-1.5 size-4" /> Créer un profil d&apos;investissement</Button>
         </div>

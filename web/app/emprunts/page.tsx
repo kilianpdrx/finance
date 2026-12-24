@@ -51,8 +51,8 @@ export default function LoansPage() {
   const accountsById = new Map(accounts.map((a) => [a.id, a]));
 
   return (
-    <div className="flex flex-1 flex-col p-6 space-y-6 max-w-5xl mx-auto w-full">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-1 flex-col space-y-6 sm:p-6 max-w-5xl mx-auto w-full">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Emprunts &amp; Dettes</h1>
           <p className="text-muted-foreground">

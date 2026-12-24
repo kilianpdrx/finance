@@ -43,7 +43,7 @@ export default function GoalsPage() {
     });
 
   return (
-    <div className="flex flex-1 flex-col p-6 space-y-6 max-w-5xl mx-auto w-full">
+    <div className="flex flex-1 flex-col space-y-6 sm:p-6 max-w-5xl mx-auto w-full">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Objectifs</h1>
@@ -77,7 +77,7 @@ export default function GoalsPage() {
                   style={{ backgroundColor: `${goal.color}20`, color: goal.color }}>
                   {isCompleted ? <Check className="size-5" /> : <Target className="size-5" />}
                 </div>
-                <div className="flex space-x-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex space-x-1 opacity-0 transition-opacity group-hover:opacity-100 no-hover:opacity-100">
                   <Button variant="ghost" size="icon" className="size-8" aria-label="Modifier l'objectif"
                     onClick={(e) => { e.stopPropagation(); openEdit(goal); }}>
                     <Pencil className="size-4" />

@@ -37,31 +37,34 @@ export function PayslipList({ payslips, total, employers, colors, onEdit, onDele
       {rows.length === 0 ? <Empty /> : (
         <div className="space-y-3">
           <div className="overflow-x-auto">
-            <table aria-label="Fiches de paie" className="w-full min-w-[46rem] text-sm">
+            <table aria-label="Fiches de paie" className="w-full text-sm md:min-w-[52rem] [&_td+td]:pl-3 [&_th+th]:pl-3">
               <thead>
                 <tr className="border-b border-border text-xs text-muted-foreground">
                   <th className="py-1.5 text-left font-medium">Mois</th>
-                  <th className="py-1.5 text-left font-medium">Employeur</th>
-                  <th className="py-1.5 text-right font-medium">Brut</th>
-                  <th className="py-1.5 text-right font-medium">Cotisations</th>
-                  <th className="py-1.5 text-right font-medium">Impôt</th>
+                  <th className="py-1.5 text-left font-medium max-md:hidden">Employeur</th>
+                  <th className="py-1.5 text-right font-medium max-md:hidden">Brut</th>
+                  <th className="py-1.5 text-right font-medium max-md:hidden">Cotisations</th>
+                  <th className="py-1.5 text-right font-medium max-md:hidden">Impôt</th>
                   <th className="py-1.5 text-right font-medium">Net versé</th>
-                  <th className="py-1.5 pl-3 text-left font-medium">Versement</th>
-                  <th className="w-28" />
+                  <th className="py-1.5 text-left font-medium max-md:hidden">Versement</th>
+                  <th className="md:w-28" />
                 </tr>
               </thead>
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id} className="border-b border-border/60">
-                    <td className="py-1.5 whitespace-nowrap capitalize">{monthName(p.period)}</td>
                     <td className="py-1.5">
+                      <span className="whitespace-nowrap capitalize">{monthName(p.period)}</span>
+                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground md:hidden"><Swatch color={colors.get(p.employer_id)} />{employerName(employers, p.employer_id)}</span>
+                    </td>
+                    <td className="py-1.5 max-md:hidden">
                       <span className="flex items-center gap-1.5 text-muted-foreground"><Swatch color={colors.get(p.employer_id)} />{employerName(employers, p.employer_id)}</span>
                     </td>
-                    <td className="nums blurable py-1.5 text-right whitespace-nowrap">{money(p, p.gross_cents)}</td>
-                    <td className="nums blurable py-1.5 text-right whitespace-nowrap text-muted-foreground">{money(p, p.employee_contributions_cents)}</td>
-                    <td className="nums blurable py-1.5 text-right whitespace-nowrap text-muted-foreground">{money(p, p.withholding_cents)}</td>
+                    <td className="nums blurable py-1.5 text-right whitespace-nowrap max-md:hidden">{money(p, p.gross_cents)}</td>
+                    <td className="nums blurable py-1.5 text-right whitespace-nowrap text-muted-foreground max-md:hidden">{money(p, p.employee_contributions_cents)}</td>
+                    <td className="nums blurable py-1.5 text-right whitespace-nowrap text-muted-foreground max-md:hidden">{money(p, p.withholding_cents)}</td>
                     <td className="nums blurable py-1.5 text-right whitespace-nowrap font-medium">{money(p, p.net_paid_cents)}</td>
-                    <td className="py-1.5 pl-3 whitespace-nowrap">
+                    <td className="py-1.5 whitespace-nowrap max-md:hidden">
                       <span className="flex items-center gap-1.5">
                         <DepositBadge deposit={p.deposit} />
                         <span className="text-xs text-muted-foreground">

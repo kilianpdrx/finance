@@ -4,6 +4,9 @@
 /* next-themes toggles a `.dark` class on <html>; wire Tailwind's dark: variant to it. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* No mouse to hover with: a control revealed on hover would never show there. */
+@custom-variant no-hover { @media (hover: none) { @slot; } }
+
 /* ───────────────────────── Design tokens ─────────────────────────
    Semantic, theme-aware tokens in OKLCH. Components reference the
    generated utilities (bg-surface, text-muted, border-border, …) and
@@ -126,6 +129,10 @@
      * breaks Recharts' pointer math (tooltips stop tracking the cursor). */
     font-size: 80%;
   }
+  /* A phone is held closer, but its 10 px labels were still too small to read. */
+  @media (width < 40rem) {
+    html { font-size: 90%; }
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
@@ -165,6 +172,11 @@
   .recharts-pie-sector:focus,
   .recharts-surface:focus,
   .recharts-wrapper :focus { outline: none; }
+}
+
+/* iOS zooms the page into any focused field under 16 px, and leaves it zoomed. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]), textarea { font-size: 16px; }
 }
 
 /* Salaire & impôts — the employer timeline (components/payroll/timeline.tsx), drawn

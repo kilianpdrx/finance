@@ -99,7 +99,7 @@ function Inner({ goal }: { goal: Goal }) {
                   </p>
                 </div>
                 <Button variant="ghost" size="icon"
-                  className="size-8 text-muted-foreground opacity-0 transition-opacity hover:text-negative group-hover:opacity-100"
+                  className="size-8 text-muted-foreground opacity-0 transition-opacity hover:text-negative group-hover:opacity-100 no-hover:opacity-100"
                   onClick={() => remove.mutate(c.id)}>
                   <Trash2 className="size-4" />
                 </Button>

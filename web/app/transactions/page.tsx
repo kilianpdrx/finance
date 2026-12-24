@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { fr } from "date-fns/locale";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Plus, Download, Shuffle, Trash2, CheckCheck, ArrowLeftRight, X, Inbox, ChevronLeft, ChevronRight, Pencil, Ban, Undo2, Archive, Upload, Wand2 } from "lucide-react";
+import { Plus, Download, Shuffle, Trash2, CheckCheck, ArrowLeftRight, X, Inbox, ChevronLeft, ChevronRight, Pencil, Ban, Undo2, Archive, Upload, Wand2, SlidersHorizontal } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -78,6 +78,7 @@ export default function TransactionsPage() {
   }, []);
   const [hideTransfers, setHideTransfers] = useState(true);
   const [month, setMonth] = useState(ALL);
+  const [filtersOpen, setFiltersOpen] = useState(false); // phone only: they fold behind a button
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
@@ -208,6 +209,8 @@ export default function TransactionsPage() {
     <AccountFilter value={account} onChange={(v) => { setAccount(v); setPage(0); }} accounts={txAccounts} width="w-44" />
   );
 
+  const activeFilters = [account, category, type, source, month].filter((v) => v !== ALL).length;
+
   return (
     <div className="space-y-4">
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
@@ -241,6 +244,10 @@ export default function TransactionsPage() {
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
         <SearchBox onSearch={(v) => { setSearch(v); setPage(0); }} placeholder="Rechercher un libellé ou un montant…" />
+        <Button variant="outline" className="md:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
+          <SlidersHorizontal className="size-4" /> Filtres{activeFilters > 0 && ` (${activeFilters})`}
+        </Button>
+        <div className={`md:contents ${filtersOpen ? "max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-2 max-md:[&>button]:w-full" : "max-md:hidden"}`}>
         {accountFilter}
         <CategoryFilter value={category} onChange={(v) => { setCategory(v); setPage(0); }} categories={categories}
           accountNames={accountNames} accountFilter={account === ALL ? null : Number(account)} width="w-56" />
@@ -258,6 +265,7 @@ export default function TransactionsPage() {
           <Switch checked={hideTransfers} onCheckedChange={(v) => { setHideTransfers(v); setPage(0); }} />
           Masquer virements
         </label>
+        </div>
       </div>
 
       {/* Stats + actions */}
@@ -285,7 +293,7 @@ export default function TransactionsPage() {
             <span className="opacity-0">—</span>
           )}
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:ml-auto">
           <Button variant="outline" size="sm" disabled={mut.detectTransfers.isPending} onClick={detectTransfers}
             title="Repère les mouvements entre vos propres comptes (même montant, sens opposé, à quelques jours d'écart) pour qu'ils ne comptent ni en dépense ni en revenu.">
             <Shuffle className="size-4" /> Détecter virements
@@ -299,7 +307,7 @@ export default function TransactionsPage() {
             title="Créer une règle de classement automatique">
             <Wand2 className="size-4" /> Nouvelle règle
           </Button>
-          <Button size="sm" onClick={openCreate}><Plus className="size-4" /> Nouvelle</Button>
+          <Button size="sm" className="max-md:order-first" onClick={openCreate}><Plus className="size-4" /> Nouvelle</Button>
         </div>
       </div>
 
@@ -373,29 +381,33 @@ export default function TransactionsPage() {
             <EmptyState icon={Inbox} title="Aucune transaction" description="Ajustez les filtres ou importez un relevé." />
           )
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
+          // On a phone each row folds onto two lines, amount included: as a table it
+          // was twice the screen's width and the amount was past the edge.
+          <Table className="max-md:block">
+            <TableHeader className="max-md:block">
+              <TableRow className="hover:bg-transparent max-md:flex max-md:items-center max-md:[&>th]:flex max-md:[&>th]:w-auto max-md:[&>th]:items-center">
                 <TableHead className="w-10"><Checkbox checked={allSelected ? true : someSelected ? "indeterminate" : false} onCheckedChange={toggleAll} /></TableHead>
                 <TableHead className="w-24"><SortHeader col="date" sort={sort} onSort={changeSort} first="asc">Date</SortHeader></TableHead>
-                <TableHead><SortHeader col="description" sort={sort} onSort={changeSort} first="asc">Description</SortHeader></TableHead>
-                <TableHead className="w-40"><SortHeader col="account" sort={sort} onSort={changeSort} first="asc">Compte</SortHeader></TableHead>
+                <TableHead className="max-md:hidden!"><SortHeader col="description" sort={sort} onSort={changeSort} first="asc">Description</SortHeader></TableHead>
+                <TableHead className="w-40 max-md:hidden!"><SortHeader col="account" sort={sort} onSort={changeSort} first="asc">Compte</SortHeader></TableHead>
                 <TableHead className="w-64"><SortHeader col="category" sort={sort} onSort={changeSort} first="asc">Catégorie</SortHeader></TableHead>
-                <TableHead className="w-32 text-right"><SortHeader col="amount" sort={sort} onSort={changeSort}>Montant</SortHeader></TableHead>
-                <TableHead className="w-10"></TableHead>
+                <TableHead className="w-32 text-right max-md:ml-auto"><SortHeader col="amount" sort={sort} onSort={changeSort}>Montant</SortHeader></TableHead>
+                <TableHead className="w-10 max-md:hidden!"></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="max-md:block">
               {rows.map((t) => (
-                <TableRow key={t.id} data-selected={selected.has(t.id)} className="group">
-                  <TableCell><Checkbox checked={selected.has(t.id)} onCheckedChange={() => toggleRow(t.id)} /></TableCell>
-                  <TableCell className="nums whitespace-nowrap text-xs text-muted-foreground">
+                <TableRow key={t.id} data-selected={selected.has(t.id)}
+                  className="group max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] max-md:items-center max-md:gap-x-2 max-md:px-3 max-md:py-2 max-md:[&>td]:p-0">
+                  <TableCell className="max-md:row-span-2 max-md:pr-1!"><Checkbox checked={selected.has(t.id)} onCheckedChange={() => toggleRow(t.id)} /></TableCell>
+                  <TableCell className="nums whitespace-nowrap text-xs text-muted-foreground max-md:col-start-2 max-md:row-start-2 max-md:truncate">
                     {format(new Date(t.date), "dd MMM yy", { locale: fr })}
+                    <span className="md:hidden">, {t.account_name}</span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:col-span-2 max-md:col-start-2 max-md:row-start-1">
                     <p className="line-clamp-1 font-medium" title={t.description}>{t.description}</p>
                     {(t.is_internal_transfer || t.is_manually_reviewed || t.is_manually_edited || t.category_conflict || t.rule_category_id != null || t.is_unplanned === true) && (
-                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         {t.is_internal_transfer && <span className="rounded bg-info/12 px-1 text-info">virement</span>}
                         {t.is_manually_reviewed && <span className="rounded bg-positive/12 px-1 text-positive">vérifié</span>}
                         {t.is_manually_edited && <span className="rounded bg-warning/15 px-1 text-warning" title="Transaction modifiée manuellement">modifié</span>}
@@ -409,10 +421,10 @@ export default function TransactionsPage() {
                       </p>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-0">
+                  <TableCell className="max-w-0 max-md:hidden">
                     <span className="line-clamp-1 text-xs text-muted-foreground" title={t.account_name ?? undefined}>{t.account_name}</span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-md:col-span-2 max-md:col-start-3 max-md:row-start-2 max-md:max-w-44">
                     <div className="flex items-center gap-1.5">
                     <CategorySelect
                       value={t.category_id}
@@ -426,12 +438,12 @@ export default function TransactionsPage() {
                     {/* A rule classified it (on import or when rules were applied),
                         as opposed to a category chosen by hand. The slot is kept
                         on every row so the selectors stay aligned. */}
-                    <span className="flex w-12 shrink-0 justify-start">
+                    <span className="flex shrink-0 justify-start md:w-12">
                       <CategorySourceBadge source={t.category_source} showManual={false} />
                     </span>
                     </div>
                   </TableCell>
-                  <TableCell className={`nums blurable text-right font-semibold ${t.is_debit ? "text-negative" : "text-positive"}`}>
+                  <TableCell className={`nums blurable text-right font-semibold max-md:col-start-4 max-md:row-start-1 ${t.is_debit ? "text-negative" : "text-positive"}`}>
                     {t.is_debit ? "−" : "+"}{formatCents(t.amount_cents, t.currency, { decimals: 2 })}
                     {/* What the bank actually charged abroad. Shown under the
                         account-currency figure, which is what every total uses. */}
@@ -441,8 +453,8 @@ export default function TransactionsPage() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="pr-2">
-                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+                  <TableCell className="pr-2 max-md:col-start-5 max-md:row-span-2 max-md:row-start-1">
+                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 no-hover:opacity-100"
                       title="Modifier la transaction" aria-label="Modifier la transaction" onClick={() => openEdit(t)}>
                       <Pencil className="size-4" />
                     </Button>

@@ -109,7 +109,7 @@ export function PlanTab({ accountId, accountName }: { accountId: number; account
       )}
 
       <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 max-sm:flex-wrap">
           <div className="min-w-0">
             {/* The month asked for, not the one on screen: while it loads, the previous one stays shown. */}
             <MonthPicker value={month ?? thisMonth} current={thisMonth} onChange={(m) => setMonth(m === thisMonth ? null : m)}
@@ -405,7 +405,7 @@ function PlannedEntries({ envelope, currency, month, when, byId }: { envelope: E
 function MonthPicker({ value, months, current, onChange }: { value: string; months: string[]; current: string; onChange: (month: string) => void }) {
   const i = months.indexOf(value);
   return (
-    <div className="flex flex-wrap items-center gap-1">
+    <div className="flex items-center gap-1 max-sm:flex-wrap max-sm:[&>button]:shrink-0">
       <Button variant="ghost" size="icon" className="size-8" aria-label="Mois précédent" disabled={i <= 0} onClick={() => onChange(months[i - 1])}>
         <ChevronLeft className="size-4" />
       </Button>

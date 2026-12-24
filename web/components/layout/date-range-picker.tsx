@@ -24,13 +24,14 @@ export function DateRangePicker() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="h-auto gap-2 py-1.5">
-          <CalendarDays className="size-4 text-muted-foreground" />
+        <Button variant="outline" size="sm" aria-label={`Période : ${current}`} className="h-auto gap-1.5 px-2.5 py-1.5 sm:gap-2 sm:px-3">
+          <CalendarDays className="hidden size-4 text-muted-foreground sm:block" />
+          <span className="sm:hidden">{current}</span>
           <span className="hidden flex-col items-start leading-tight sm:flex">
             <span>{current}</span>
             <span className="nums text-[10px] font-normal text-muted-foreground">{rangeLabel(dateFrom, dateTo)}</span>
           </span>
-          <ChevronDown className="size-3.5 text-muted-foreground" />
+          <ChevronDown className="hidden size-3.5 text-muted-foreground sm:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

@@ -91,7 +91,7 @@ export function GeneralTab() {
             {/* Module 1: Core Banking (Fixed) */}
             <div className="flex items-center justify-between rounded-xl border border-border p-4 bg-muted/30">
               <div className="flex items-center gap-3">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
                   <Check className="size-4" />
                 </div>
                 <div>
@@ -109,7 +109,7 @@ export function GeneralTab() {
               return (
                 <div key={m.key} className="flex items-center justify-between rounded-xl border border-border p-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex size-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
                       <Icon className="size-4" />
                     </div>
                     <div>
@@ -158,7 +158,7 @@ function AboutCard() {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
             <Info className="size-4" />
           </div>
           <div>
