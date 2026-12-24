@@ -68,6 +68,9 @@ export function CategorySelect({
   showNamespace?: boolean;
 }) {
   const [reveal, setReveal] = useState(false);
+  // The list is only built while it is open: a page of transactions holds 100 of
+  // these selects, and building 100 closed lists froze it at every click.
+  const [open, setOpen] = useState(false);
 
   const visible =
     accountId == null
@@ -77,7 +80,7 @@ export function CategorySelect({
   const scopeLabel = (c: Category) =>
     c.account_id == null ? "Global" : accountNames?.[c.account_id] ?? "Compte";
 
-  const ordered = orderCategoryTree(visible);
+  const ordered = open ? orderCategoryTree(visible) : [];
   const parentIds = new Set(visible.filter((c) => c.parent_id != null).map((c) => c.parent_id));
   const anyArchived = visible.some((c) => c.archived);
   // Hide archived by default; always keep the currently-selected one visible.
@@ -89,6 +92,8 @@ export function CategorySelect({
 
   return (
     <Select
+      open={open}
+      onOpenChange={setOpen}
       value={value == null ? NONE : String(value)}
       onValueChange={(t) => onChange(t === NONE ? null : Number(t))}
       disabled={disabled}
@@ -105,43 +110,45 @@ export function CategorySelect({
           <span className="truncate text-muted-foreground">{placeholder}</span>
         )}
       </SelectTrigger>
-      <SelectContent>
-        {!hideNone && <SelectItem value={NONE}>Sans catégorie</SelectItem>}
-        {shown.map(({ cat: c, child }) => {
-          if (!child && parentIds.has(c.id)) {
+      {open && (
+        <SelectContent>
+          {!hideNone && <SelectItem value={NONE}>Sans catégorie</SelectItem>}
+          {shown.map(({ cat: c, child }) => {
+            if (!child && parentIds.has(c.id)) {
+              return (
+                <SelectGroup key={c.id}>
+                  <SelectLabel className={`mt-1 flex items-center gap-2 pl-8 ${typeAccent(c)} ${c.archived ? "opacity-60" : ""}`}>
+                    <span className="size-2 rounded-full" style={{ background: c.color }} />
+                    {c.name}
+                    {c.archived && <ArchivedBadge />}
+                    <span className="text-[10px] font-normal opacity-70">· {scopeLabel(c)}</span>
+                  </SelectLabel>
+                </SelectGroup>
+              );
+            }
             return (
-              <SelectGroup key={c.id}>
-                <SelectLabel className={`mt-1 flex items-center gap-2 pl-8 ${typeAccent(c)} ${c.archived ? "opacity-60" : ""}`}>
+              <SelectItem key={c.id} value={String(c.id)} className={`${child ? "pl-12" : ""} ${c.archived ? "opacity-60" : ""}`}>
+                <span className={`flex items-center gap-2 ${typeAccent(c)}`}>
                   <span className="size-2 rounded-full" style={{ background: c.color }} />
                   {c.name}
                   {c.archived && <ArchivedBadge />}
-                  <span className="text-[10px] font-normal opacity-70">· {scopeLabel(c)}</span>
-                </SelectLabel>
-              </SelectGroup>
+                  {!child && <span className="ml-1 text-[10px] text-muted-foreground">· {scopeLabel(c)}</span>}
+                </span>
+              </SelectItem>
             );
-          }
-          return (
-            <SelectItem key={c.id} value={String(c.id)} className={`${child ? "pl-12" : ""} ${c.archived ? "opacity-60" : ""}`}>
-              <span className={`flex items-center gap-2 ${typeAccent(c)}`}>
-                <span className="size-2 rounded-full" style={{ background: c.color }} />
-                {c.name}
-                {c.archived && <ArchivedBadge />}
-                {!child && <span className="ml-1 text-[10px] text-muted-foreground">· {scopeLabel(c)}</span>}
-              </span>
-            </SelectItem>
-          );
-        })}
-        {anyArchived && (
-          <button
-            type="button"
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={() => setReveal((v) => !v)}
-            className="mt-1 flex w-full items-center gap-1.5 border-t border-border px-2 py-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
-          >
-            <Archive className="size-3" /> {reveal ? "Masquer les archivées" : "Afficher les archivées"}
-          </button>
-        )}
-      </SelectContent>
+          })}
+          {anyArchived && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setReveal((v) => !v)}
+              className="mt-1 flex w-full items-center gap-1.5 border-t border-border px-2 py-1.5 text-left text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              <Archive className="size-3" /> {reveal ? "Masquer les archivées" : "Afficher les archivées"}
+            </button>
+          )}
+        </SelectContent>
+      )}
     </Select>
   );
 }
