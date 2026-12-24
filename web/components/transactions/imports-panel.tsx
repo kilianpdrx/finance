@@ -86,10 +86,10 @@ export function ImportsPanel({
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Import</TableHead>
-                <TableHead>Compte</TableHead>
+                <TableHead className="max-md:hidden">Compte</TableHead>
                 <TableHead className="text-right">Lignes</TableHead>
-                <TableHead className="text-right">Classées</TableHead>
-                <TableHead className="w-44" />
+                <TableHead className="text-right max-md:hidden">Classées</TableHead>
+                <TableHead className="md:w-44" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -99,7 +99,7 @@ export function ImportsPanel({
                   <Fragment key={b.id}>
                     <TableRow className="group cursor-pointer" onClick={() => toggle(b.id)}>
                       <TableCell>
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex items-center gap-1.5 max-md:flex-wrap">
                           <button type="button" aria-expanded={isOpen}
                             aria-label={`${isOpen ? "Masquer" : "Voir"} les transactions de ${b.filename ?? "cet import"}`}
                             onClick={(e) => { e.stopPropagation(); toggle(b.id); }}
@@ -107,22 +107,23 @@ export function ImportsPanel({
                             <ChevronRight className={`size-3.5 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                           </button>
                           <span className="nums whitespace-nowrap text-muted-foreground">{format(utc(b.created_at), "dd/MM/yyyy HH:mm", { locale: fr })}</span>
-                          <span className="truncate font-medium">{b.filename ?? "Import"}</span>
+                          <span className="truncate font-medium max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:break-all max-md:pl-6">{b.filename ?? "Import"}</span>
                           {i === 0 && <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brand">dernier</span>}
                         </span>
+                        <span className="block pl-6 text-xs text-muted-foreground md:hidden">{b.account_name}, {b.categorized} classées</span>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">
+                      <TableCell className="text-muted-foreground max-md:hidden">
                         {b.account_name} <span className="text-xs">· {b.account_currency}</span>
                       </TableCell>
                       <TableCell className="nums text-right">{b.transactions}</TableCell>
-                      <TableCell className="nums text-right">
+                      <TableCell className="nums text-right max-md:hidden">
                         <span className={b.categorized === 0 ? "text-warning" : undefined}>{b.categorized}</span>
                       </TableCell>
                       <TableCell className="pr-2 text-right">
-                        <Button variant="ghost" size="sm" className="gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                        <Button variant="ghost" size="sm" className="gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 no-hover:opacity-100 focus-visible:opacity-100"
                           disabled={undo.isPending}
                           onClick={(e) => { e.stopPropagation(); undoBatch(b); }}>
-                          <Undo2 className="size-3.5" /> Annuler cet import
+                          <Undo2 className="size-3.5" /> Annuler<span className="max-md:sr-only"> cet import</span>
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -156,12 +157,12 @@ function BatchRows({ batch, categories, accountNames }: { batch: ImportBatch; ca
   const mut = useTransactionMutations();
   if (isLoading) return <div className="p-4"><Skeleton className="h-24 w-full" /></div>;
   return (
-    <ul aria-label={`Transactions de ${batch.filename ?? "cet import"}`} className="divide-y divide-border/60 py-1 pl-9 pr-4 text-xs">
+    <ul aria-label={`Transactions de ${batch.filename ?? "cet import"}`} className="divide-y divide-border/60 py-1 pl-9 pr-4 text-xs max-md:pl-4">
       {rows.map((t) => (
-        <li key={t.id} className="flex items-center gap-3 py-1">
+        <li key={t.id} className="flex items-center gap-3 py-1 max-md:flex-wrap max-md:gap-y-0">
           <span className="nums w-20 shrink-0 whitespace-nowrap text-muted-foreground">{format(new Date(t.date), "dd/MM/yyyy")}</span>
-          <span className="min-w-0 flex-1 truncate" title={t.description}>{t.description}</span>
-          <span className="flex w-60 shrink-0 items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate max-md:order-first max-md:basis-full" title={t.description}>{t.description}</span>
+          <span className="flex min-w-0 items-center gap-1.5 max-md:flex-1 md:w-60 md:shrink-0">
             <CategorySelect
               value={t.category_id}
               categories={categories}
@@ -173,7 +174,7 @@ function BatchRows({ batch, categories, accountNames }: { batch: ImportBatch; ca
                 onError: (e) => toast.error(e instanceof Error ? e.message : "Erreur"),
               })}
             />
-            <span className="flex w-12 shrink-0"><CategorySourceBadge source={t.category_source} showManual={false} /></span>
+            <span className="flex shrink-0 md:w-12"><CategorySourceBadge source={t.category_source} showManual={false} /></span>
           </span>
           <span className={`nums blurable w-24 shrink-0 text-right font-medium ${t.is_debit ? "text-negative" : "text-positive"}`}>
             {t.is_debit ? "−" : "+"}{formatCents(t.amount_cents, t.currency, { decimals: 2 })}

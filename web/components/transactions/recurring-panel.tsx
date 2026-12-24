@@ -100,10 +100,10 @@ export function RecurringPanel({
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Description</TableHead>
-                <TableHead>Catégorie</TableHead>
-                <TableHead className="text-right">Occurrences</TableHead>
+                <TableHead className="max-md:hidden">Catégorie</TableHead>
+                <TableHead className="text-right max-md:hidden">Occurrences</TableHead>
                 <TableHead className="text-right">Montant moyen</TableHead>
-                <TableHead className="text-right">Dernière</TableHead>
+                <TableHead className="text-right max-md:hidden">Dernière</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
             </TableHeader>
@@ -125,31 +125,34 @@ export function RecurringPanel({
                           </button>
                           <span className="line-clamp-1 font-medium">{r.description}</span>
                         </span>
+                        <span className="nums block pl-6 text-xs text-muted-foreground md:hidden">
+                          {catName(r.category_id)}, {r.occurrences}×, dernière le {day(r.last_date)}
+                        </span>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">{catName(r.category_id)}</TableCell>
-                      <TableCell className="nums text-right">{r.occurrences}×</TableCell>
+                      <TableCell className="text-muted-foreground max-md:hidden">{catName(r.category_id)}</TableCell>
+                      <TableCell className="nums text-right max-md:hidden">{r.occurrences}×</TableCell>
                       <TableCell className="nums blurable text-right font-semibold">{formatCents(r.avg_amount_cents, r.currency)}</TableCell>
-                      <TableCell className="nums text-right text-muted-foreground">{day(r.last_date)}</TableCell>
+                      <TableCell className="nums text-right text-muted-foreground max-md:hidden">{day(r.last_date)}</TableCell>
                       <TableCell className="pr-2 text-right">
-                        <Button variant="ghost" size="sm" className="gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                          title="Créer une règle depuis ce libellé"
+                        <Button variant="ghost" size="sm" className="gap-1.5 opacity-0 transition-opacity group-hover:opacity-100 no-hover:opacity-100 focus-visible:opacity-100"
+                          title="Créer une règle depuis ce libellé" aria-label={`Règle pour ${r.description}`}
                           onClick={(e) => { e.stopPropagation(); onCreateRule({ description: r.rule_pattern, categoryId: r.category_id }); }}>
-                          <Wand2 className="size-3.5" /> Règle
+                          <Wand2 className="size-3.5" /> <span className="max-md:hidden">Règle</span>
                         </Button>
                       </TableCell>
                     </TableRow>
                     {isOpen && (
                       <TableRow className="hover:bg-transparent">
                         <TableCell colSpan={6} className="bg-muted/40 p-0">
-                          <ul aria-label={`Transactions de ${r.description}`} className="divide-y divide-border/60 py-1 pl-9 pr-4 text-xs">
+                          <ul aria-label={`Transactions de ${r.description}`} className="divide-y divide-border/60 py-1 pl-9 pr-4 text-xs max-md:pl-4">
                             {r.transactions.map((t) => {
                               const cat = category(t.category_id ?? null);
                               return (
-                                <li key={t.id} className="flex items-center gap-3 py-1.5">
+                                <li key={t.id} className="flex items-center gap-3 py-1.5 max-md:flex-wrap max-md:gap-y-0.5">
                                   <span className="nums w-20 shrink-0 whitespace-nowrap text-muted-foreground">{day(t.date)}</span>
-                                  <span className="min-w-0 flex-1 truncate" title={t.description}>{t.description}</span>
-                                  <span className="w-32 shrink-0 truncate text-muted-foreground">{t.account_id != null ? accountNames[t.account_id] ?? "" : ""}</span>
-                                  <span className="flex w-40 shrink-0 items-center gap-1.5">
+                                  <span className="min-w-0 flex-1 truncate max-md:order-first max-md:basis-full" title={t.description}>{t.description}</span>
+                                  <span className="truncate text-muted-foreground max-md:hidden md:w-32 md:shrink-0">{t.account_id != null ? accountNames[t.account_id] ?? "" : ""}</span>
+                                  <span className="flex min-w-0 items-center gap-1.5 max-md:flex-1 md:w-40 md:shrink-0">
                                     {cat ? (
                                       <>
                                         <span className="size-2 shrink-0 rounded-full" style={{ background: cat.color }} />

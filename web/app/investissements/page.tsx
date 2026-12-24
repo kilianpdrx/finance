@@ -126,7 +126,7 @@ export default function InvestissementsPage() {
       {/* ── Synthèse ──────────────────────────────────────────────────────── */}
       <TabsContent value="synthese" className="space-y-5">
         {/* The four figures, read like the dashboard's. */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <KpiStat label="Valeur totale" valueCents={totals.valueCents} currency={baseCurrency} icon={Wallet} accent="brand"
             hint={`${accounts.length} compte${accounts.length > 1 ? "s" : ""}`} />
           <KpiStat label="Plus-value" valueCents={totals.gainCents} currency={baseCurrency} signed

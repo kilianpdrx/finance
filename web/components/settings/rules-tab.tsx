@@ -137,14 +137,14 @@ export function RulesTab({ accounts }: { accounts: Account[] }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-64 flex-1 text-sm text-muted-foreground">
           {search.trim() ? `${filteredRules.length} / ${rules.length}` : rules.length} règles, sans priorité entre elles : si deux règles désignent des catégories différentes, la transaction reste sans catégorie. Elles s&apos;appliquent à l&apos;import ou via « Réappliquer ».
         </p>
-        <div className="flex gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative max-sm:w-full">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher une règle…" className="h-9 w-52 pl-8" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher une règle…" className="h-9 pl-8 sm:w-52" />
           </div>
           {selected.size >= 2 && <Button variant="outline" size="sm" onClick={doMerge}><Merge className="size-4" /> Fusionner ({selected.size})</Button>}
           <DropdownMenu>
@@ -181,12 +181,12 @@ export function RulesTab({ accounts }: { accounts: Account[] }) {
             <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.label} · {g.items.length}</h3>
             <Card className="divide-y divide-border p-0">
               {g.items.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div key={r.id} className="flex items-center gap-3 px-4 py-2.5 max-md:flex-wrap">
                   <Checkbox checked={selected.has(r.id)} onCheckedChange={() => setSelected((p) => { const n = new Set(p); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })} />
                   <span className="size-2.5 shrink-0 rounded-full" style={{ background: catColor(r.category_id) }} />
-                  <span className="w-40 shrink-0 truncate text-sm font-medium">{catName(r.category_id)}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium md:w-40 md:flex-none">{catName(r.category_id)}</span>
                   {catArchived(r.category_id) && <ArchivedBadge className="shrink-0" />}
-                  <span className="flex-1 truncate text-xs text-muted-foreground" title={ruleSummary(r)}>
+                  <span className="text-xs text-muted-foreground max-md:order-last max-md:basis-full max-md:pl-7 md:flex-1 md:truncate" title={ruleSummary(r)}>
                     {ruleSummary(r)}
                   </span>
                   {/* An amount has no sign in a rule: "> 0" filters nothing. Point

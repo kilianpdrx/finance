@@ -30,14 +30,14 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
   const showPeriod = pathname === "/" || pathname.startsWith("/analyses");
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/80 px-4 backdrop-blur-md sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/80 px-4 backdrop-blur-md sm:px-6">
       <Button variant="ghost" size="icon" className="lg:hidden" onClick={onMenuClick} aria-label="Menu">
         <Menu className="size-5" />
       </Button>
 
-      <h1 className="text-base font-semibold tracking-tight sm:text-lg">{pageTitle(pathname)}</h1>
+      <h1 className="min-w-0 truncate text-base font-semibold tracking-tight sm:text-lg">{pageTitle(pathname)}</h1>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {showPeriod && <DateRangePicker />}
         <Button
           variant="ghost"

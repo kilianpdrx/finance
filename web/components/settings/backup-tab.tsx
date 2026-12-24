@@ -113,7 +113,7 @@ export function BackupTab() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
               <Database className="size-5" />
             </div>
             <div>
@@ -141,7 +141,7 @@ export function BackupTab() {
       <Card className="border-warning/40">
         <CardHeader>
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-warning/10 text-warning">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-warning/10 text-warning">
               <Upload className="size-5" />
             </div>
             <div>
@@ -183,7 +183,7 @@ export function BackupTab() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-info/10 text-info">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-info/10 text-info">
               <FileText className="size-5" />
             </div>
             <div>
@@ -198,11 +198,11 @@ export function BackupTab() {
           <div className="flex flex-wrap items-end gap-4">
             <div className="space-y-1">
               <Label>Du</Label>
-              <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40" />
+              <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40 max-sm:w-full" />
             </div>
             <div className="space-y-1">
               <Label>Au</Label>
-              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
+              <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40 max-sm:w-full" />
             </div>
             <label className="flex cursor-pointer items-center gap-2 pb-2 text-sm">
               <Checkbox checked={includeInv} onCheckedChange={(v) => setIncludeInv(!!v)} />
@@ -270,7 +270,7 @@ export function BackupTab() {
       <Card>
         <CardHeader>
           <div className="flex items-start gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-brand/10 text-brand">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
               <LifeBuoy className="size-5" />
             </div>
             <div>

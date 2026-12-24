@@ -77,10 +77,10 @@ export function RuleTester({ onEditRule }: { onEditRule?: (ruleId: number) => vo
 
   return (
     <Card className="space-y-3 p-4">
-      <div className="flex items-center gap-2">
-        <FlaskConical className="size-4 text-muted-foreground" />
+      <div className="flex flex-wrap items-center gap-2">
+        <FlaskConical className="size-4 shrink-0 text-muted-foreground" />
         <p className="text-sm font-semibold">Tester une règle</p>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs text-muted-foreground max-md:basis-full md:flex-1">
           Collez un libellé de transaction pour voir quelle règle s&apos;applique. Le montant et le sens comptent pour les règles qui les testent.
         </span>
       </div>

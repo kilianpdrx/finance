@@ -326,7 +326,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
     };
     return (
       <tr className="border-b border-border/60 hover:bg-muted/40">
-        <td className="sticky left-0 z-10 w-52 border-r border-border bg-surface px-4 py-2">
+        <td className="sticky left-0 z-10 w-52 max-sm:max-w-36 border-r border-border bg-surface px-4 max-sm:whitespace-normal max-sm:px-3 max-sm:wrap-break-word py-2">
           <div className={`flex items-center gap-2 ${row.child ? "pl-4" : ""}`}>
             {row.child && <span className="text-muted-foreground/60">↳</span>}
             {row.category_color && <span className="size-2 shrink-0 rounded-full" style={{ background: row.category_color }} />}
@@ -392,7 +392,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
                       <button
                         title={type === "confirm" ? "Ce n'est pas cette dépense (supprimer la planification)" : "Supprimer la dépense planifiée"}
                         onClick={(e) => { e.stopPropagation(); plannedMut.remove.mutate(cell.planned_id!); }}
-                        className="hidden rounded p-0.5 opacity-70 hover:bg-black/10 hover:opacity-100 group-hover/cell:inline-flex"
+                        className="hidden rounded p-0.5 opacity-70 hover:bg-black/10 hover:opacity-100 group-hover/cell:inline-flex no-hover:inline-flex"
                       >
                         <X className="size-3" />
                       </button>
@@ -428,7 +428,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
     };
     return (
       <tr className="border-b border-border/60 font-semibold hover:bg-muted/40">
-        <td className="sticky left-0 z-10 w-52 border-r border-border bg-surface px-4 py-2">
+        <td className="sticky left-0 z-10 w-52 max-sm:max-w-36 border-r border-border bg-surface px-4 max-sm:whitespace-normal max-sm:px-3 max-sm:wrap-break-word py-2">
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => pid != null && toggleCollapsed(pid)}
@@ -464,7 +464,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
       : undefined;
     return (
       <tr className={`border-b-2 border-border font-semibold ${cls}`}>
-        <td className={`sticky left-0 z-10 w-52 border-r border-border px-4 py-2.5 text-sm ${cls}`}>{label}</td>
+        <td className={`sticky left-0 z-10 w-52 max-sm:max-w-36 border-r border-border px-4 max-sm:whitespace-normal max-sm:px-3 max-sm:wrap-break-word py-2.5 text-sm ${cls}`}>{label}</td>
         {renderCells(row.cells, (cell) => {
           const value = cellDisplayValue(cell, currentMonth);
           return (
@@ -542,7 +542,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
           <table className="table-fixed whitespace-nowrap text-sm">
             <thead>
               <tr className="bg-muted">
-                <th rowSpan={2} className="sticky left-0 z-20 w-52 border-r border-border bg-muted px-4 py-3 text-left text-sm font-bold text-foreground">
+                <th rowSpan={2} className="sticky left-0 z-20 w-52 max-sm:max-w-36 border-r border-border bg-muted px-4 py-3 text-left text-sm font-bold text-foreground">
                   {accountId ? accounts.find((a) => a.id === accountId)?.name ?? "Compte" : "BUDGET"}
                 </th>
                 {yearSpans.map((ys) => (
@@ -576,7 +576,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
                 return (
                   <Fragment key={section.section}>
                     <tr className={style.head}>
-                      <td className={`sticky left-0 z-10 w-52 px-4 py-2 text-sm font-bold tracking-wide ${style.head}`}>{section.section_label}</td>
+                      <td className={`sticky left-0 z-10 w-52 max-sm:max-w-36 px-4 max-sm:whitespace-normal max-sm:px-3 max-sm:wrap-break-word py-2 text-sm font-bold tracking-wide ${style.head}`}>{section.section_label}</td>
                       <td colSpan={data.months.length + yearSpans.length} className={style.head} />
                     </tr>
                     {section.rows.map((row, rIdx) => {

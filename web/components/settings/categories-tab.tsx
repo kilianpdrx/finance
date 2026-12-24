@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, RefreshCw, Sparkles, CornerDownRight, ChevronRight, Archive, ArchiveRestore, Replace } from "lucide-react";
+import { Plus, Pencil, Trash2, RefreshCw, Sparkles, CornerDownRight, ChevronRight, Archive, ArchiveRestore, MoreVertical, Replace } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAccounts, useCategories, useCategoryMutations, useArchiveSuggestions, type Category } from "@/lib/api/hooks";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { AccountSelect, GLOBAL_ACCOUNT } from "@/components/accounts/account-select";
 import { ArchivedBadge } from "@/components/transactions/category-select";
@@ -158,7 +159,7 @@ export function CategoriesTab() {
                 const isParent = parentIdSet.has(c.id);
                 const isCollapsed = collapsed.has(c.id);
                 return (
-                  <div key={c.id} className={`flex items-center gap-3 px-4 py-2.5 ${child ? "pl-10" : ""}`}>
+                  <div key={c.id} className={`flex items-center gap-3 px-4 py-2.5 max-md:flex-wrap max-md:gap-x-2 ${child ? "pl-10" : ""}`}>
                     {child ? (
                       <CornerDownRight className="size-3.5 shrink-0 text-muted-foreground/60" />
                     ) : isParent ? (
@@ -169,16 +170,17 @@ export function CategoriesTab() {
                       <span className="w-3.5 shrink-0" />
                     )}
                     <span className="size-3 shrink-0 rounded-full" style={{ background: c.color }} />
-                    <span className="flex-1 truncate font-medium">{c.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
                     {c.is_investment && <Badge variant="brand">Invest.</Badge>}
                     <Badge variant={c.is_income ? "positive" : "neutral"}>{TYPE_LABEL[typeOf(c)]}</Badge>
                     {suggestBy.has(c.id) && (
-                      <span className="inline-flex items-center gap-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400">
+                      <span className="inline-flex items-center gap-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-600 max-md:order-last max-md:ml-11 dark:text-amber-400">
                         {suggestBy.get(c.id)!.months_inactive != null ? `inactive ${suggestBy.get(c.id)!.months_inactive} mois` : "jamais utilisée"}
                         <button className="font-semibold underline underline-offset-2" onClick={() => onArchive(c)}>archiver</button>
                         <button className="opacity-70 hover:opacity-100" title="Garder (ne plus suggérer)" onClick={() => onDismissSuggestion(c)}>✕</button>
                       </span>
                     )}
+                    <span className="hidden items-center gap-3 md:flex">
                     {!child && (
                       <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-brand" title="Ajouter une sous-catégorie" aria-label="Ajouter une sous-catégorie" onClick={() => openAddSub(c)}><Plus className="size-4" /></Button>
                     )}
@@ -186,6 +188,20 @@ export function CategoriesTab() {
                     <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" title="Archiver et remplacer" aria-label="Archiver et remplacer la catégorie" onClick={() => onArchiveReplace(c)}><Replace className="size-4" /></Button>
                     <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label="Modifier la catégorie" onClick={() => openEdit(c)}><Pencil className="size-4" /></Button>
                     <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-negative" aria-label="Supprimer la catégorie" onClick={() => onDelete(c)}><Trash2 className="size-4" /></Button>
+                    </span>
+                    {/* Five buttons left one letter of the name on a phone. */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="size-8 text-muted-foreground md:hidden" aria-label={`Actions sur ${c.name}`}><MoreVertical className="size-4" /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-60">
+                        <DropdownMenuItem onSelect={() => openEdit(c)}><Pencil className="size-4" /> Modifier</DropdownMenuItem>
+                        {!child && <DropdownMenuItem onSelect={() => openAddSub(c)}><Plus className="size-4" /> Ajouter une sous-catégorie</DropdownMenuItem>}
+                        <DropdownMenuItem onSelect={() => onArchive(c)}><Archive className="size-4" /> Archiver</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => onArchiveReplace(c)}><Replace className="size-4" /> Archiver et remplacer</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => onDelete(c)} className="text-negative"><Trash2 className="size-4" /> Supprimer</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 );
               })}
