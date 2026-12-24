@@ -32,6 +32,28 @@ test.describe("Analyses", () => {
     }
   });
 
+  test("le détail d'une catégorie demande ses plus grosses transactions", async ({ page, api }) => {
+    const profile = await api.createProfile("Analyses détail E2E");
+    api.profileId = profile.id;
+    try {
+      const account = await api.createAccount({ name: "Compte courant", bank_name: "Bank A" });
+      await api.importCsv(account.id, ["Date;Libelle;Montant",
+        `${thisMonth}-01;COOP GRANDE;-142,50`, `${thisMonth}-01;COOP PETITE;-12,00`].join("\n") + "\n");
+      for (const t of await api.transactions({ search: "COOP" })) await api.setCategory(t.id, "Alimentation");
+
+      await useProfile(page, profile.id);
+      await page.goto("/analyses");
+      await expectAppReady(page);
+      const asked = page.waitForRequest((r) => new URL(r.url()).pathname.endsWith("/api/transactions") && r.url().includes("category_id="));
+      await page.getByRole("button", { name: "Alimentation", exact: true }).click();
+      const params = new URL((await asked).url()).searchParams;
+      expect([params.get("sort_by"), params.get("sort_dir"), params.get("limit")]).toEqual(["amount", "desc", "20"]);
+      await expect(page.getByText(/COOP (GRANDE|PETITE)/).first()).toHaveText(/GRANDE/);
+    } finally {
+      await api.deleteProfile(profile.id);
+    }
+  });
+
   test("le donut donne à une catégorie la même couleur que le tableau", async ({ page, api }) => {
     const profile = await api.createProfile("Analyses couleurs E2E");
     api.profileId = profile.id;
