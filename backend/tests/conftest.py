@@ -26,6 +26,20 @@ atexit.register(shutil.rmtree, _TEST_DATA_DIR, True)
 from database import Base, get_db
 from main import app
 from models import Profile, Category, Account, AccountType
+from services import market_data, price_history
+
+
+@pytest.fixture(autouse=True)
+def _no_price_history(tmp_path, monkeypatch):
+    """No test downloads closes from Yahoo, nor finds those another test saved."""
+    def offline(tickers, period):
+        raise RuntimeError("no network in tests")
+
+    monkeypatch.setattr(price_history, "PATH", tmp_path / "price_history.json")
+    monkeypatch.setattr(market_data, "_download_closes", offline)
+    market_data.reset_provider_state()
+    yield
+    market_data.reset_provider_state()
 
 
 @pytest_asyncio.fixture

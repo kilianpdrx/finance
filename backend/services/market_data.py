@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Holding, PriceCache, DividendCache
-from services import binance
+from services import binance, price_history
 
 _history_cache: TTLCache = TTLCache(maxsize=200, ttl=3600)
 
@@ -93,6 +93,11 @@ def reset_provider_state() -> None:
     _backoff.reset()
     _last_call.clear()
     _symbol_cache.clear()
+    _history_cache.clear()
+    _queued.clear()
+    _downloads.clear()
+    _no_answer.clear()
+    price_history.forget_memory()
     _currency_cache.clear()
 
 logger = logging.getLogger(__name__)
@@ -857,54 +862,117 @@ async def get_cached_dividend(db: AsyncSession, ticker: str) -> Optional[Dividen
     return result.scalar_one_or_none()
 
 
+# ── Price history ────────────────────────────────────────────────────────────
+# Charts ask for every position's closes at the same moment, and several charts load
+# together. One download serves them all: whatever is asked for within a few
+# milliseconds goes into one grouped two-year request, whoever asks for a ticker
+# already on its way waits for it, and shorter periods are cut from the same closes.
+# It used to be one request per position, per chart and per period, 0.35 s apart.
+_GROUP_WINDOW = 0.02        # seconds during which requests are gathered
+_PARALLEL_DOWNLOADS = 4     # tickers yfinance asks Yahoo for at the same time
+
+_queued: list[str] = []
+_downloads: dict[str, asyncio.Task] = {}    # ticker -> the download that will bring it
+# Tickers Yahoo answered nothing for: not asked again for an hour.
+_no_answer: TTLCache = TTLCache(maxsize=500, ttl=3600)
+
+
+def _download_closes(tickers: list[str], period: str) -> dict[str, list[tuple[str, float]]]:
+    """[(date, close)] of each ticker (blocking). A ticker Yahoo has nothing for is empty."""
+    import yfinance as yf
+    data = yf.download(tickers, period=period, progress=False, threads=min(len(tickers), _PARALLEL_DOWNLOADS))
+    if data is None or data.empty:
+        return {t: [] for t in tickers}
+    closes = data["Close"]
+    return {
+        t: [(str(idx)[:10], round(float(v), 4)) for idx, v in closes[t].dropna().items()] if t in closes else []
+        for t in tickers
+    }
+
+
+async def _download_queued() -> None:
+    """Bring the closes of every ticker queued within the window."""
+    tickers: list[str] = []
+    try:
+        await asyncio.sleep(_GROUP_WINDOW)
+        tickers = _queued[:]
+        _queued.clear()
+        await _throttle("yahoo")
+        loop = asyncio.get_running_loop()
+        got = await loop.run_in_executor(None, _download_closes, tickers, "2y")
+        if not any(got.values()) and (len(tickers) > 1 or price_history.known(tickers[0])):
+            # yfinance reports a dead connection as empty frames, not as an error.
+            raise RuntimeError("empty answer")
+        _backoff.record_success("yahoo")
+        price_history.put(got)
+        for t in tickers:
+            if not got[t]:
+                _no_answer[t] = True
+        await loop.run_in_executor(None, price_history.save)
+    except Exception as e:
+        logger.warning("Price history download failed for %d ticker(s): %s", len(tickers), e)
+        _backoff.record_failure("yahoo")
+    finally:
+        for t in tickers or _queued[:]:
+            _downloads.pop(t, None)
+        if not tickers:
+            _queued.clear()
+
+
+def _request_closes(ticker: str) -> asyncio.Task:
+    """The download that will bring `ticker`: the one under way, else the next one."""
+    if ticker not in _downloads:
+        _downloads[ticker] = (_downloads[_queued[0]] if _queued
+                              else asyncio.create_task(_download_queued()))
+        _queued.append(ticker)
+    return _downloads[ticker]
+
+
 async def fetch_historical_prices(ticker: str, period: str = "1y") -> list[dict]:
+    """Daily closes of a Yahoo ticker, [{date, close}], oldest first.
+
+    Recent saved closes are returned at once and refreshed behind; otherwise the
+    download is waited for. When Yahoo does not answer, the saved closes are used
+    whatever their age: a chart must not lose its investments to an outage."""
+    ticker = ticker.upper()
+    if period not in price_history.MONTHS:
+        return await _fetch_other_period(ticker, period)
+    if not price_history.is_fresh(ticker) and ticker not in _no_answer and not _backoff.blocked("yahoo"):
+        download = _request_closes(ticker)
+        if not price_history.can_show(ticker):
+            # `wait`, not `await`: a request given up must not cancel the download
+            # the others are waiting for.
+            await asyncio.wait({download})
+    return price_history.closes(ticker, period)
+
+
+async def _fetch_other_period(ticker: str, period: str) -> list[dict]:
+    """A period longer than the two years kept (5 years): its own request."""
     cache_key = f"{ticker}:{period}"
     if cache_key in _history_cache:
         return _history_cache[cache_key]
-    # Guard placed after the cache lookup: a cached series is still worth serving
-    # while the provider is being given a rest.
     if _backoff.blocked("yahoo"):
         logger.info("Skipping yahoo history call — backing off after repeated failures")
         return []
     await _throttle("yahoo")
-
-    def _sync_fetch():
-        import yfinance as yf
-        data = yf.download(ticker, period=period, progress=False, threads=False)
-        if data.empty:
-            return []
-        rows = []
-        for idx, row in data.iterrows():
-            date_str = str(idx.date()) if hasattr(idx, "date") else str(idx)[:10]
-            close_val = row["Close"]
-            if hasattr(close_val, "item"):
-                close_val = close_val.item()
-            elif hasattr(close_val, "iloc"):
-                close_val = close_val.iloc[0]
-            close_val = float(close_val)
-            if close_val != close_val:  # NaN
-                continue
-            rows.append({"date": date_str, "close": round(close_val, 4)})
-        return rows
-
     try:
-        result = await asyncio.get_event_loop().run_in_executor(None, _sync_fetch)
-        _history_cache[cache_key] = result
-        _backoff.record_success("yahoo")
-        return result
+        got = await asyncio.get_running_loop().run_in_executor(None, _download_closes, [ticker], period)
     except Exception as e:
         logger.warning("Historical price fetch failed for %s: %s", ticker, e)
         _backoff.record_failure("yahoo")
         return []
+    _backoff.record_success("yahoo")
+    result = [{"date": d, "close": c} for d, c in got[ticker]]
+    _history_cache[cache_key] = result
+    return result
 
 
 async def warm_history_cache(db: AsyncSession, period: str = "2y") -> int:
     """Pre-fetch price history for every auto-priced holding, concurrently.
 
-    `_history_cache` is in-memory with a 1h TTL, so without this the first request
-    that needs history (the dashboard's net-worth chart) pays the full fetch — once
-    per hour and after every restart. Called from the background startup task and
-    the periodic price-refresh job so user requests find the cache warm.
+    Called from the background startup task and the periodic price-refresh job, so
+    that requests find recent closes. Those saved on disk return at once and are
+    refreshed behind (`fetch_historical_prices`).
     """
     # `price_locked != True` in SQL would also discard rows where the column is
     # NULL (the default is ORM-side), silently skipping a real holding — so the
