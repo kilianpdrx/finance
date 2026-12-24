@@ -125,3 +125,36 @@ async def test_same_currency_behaviour_is_unchanged(db_session, seed_data):
     ])
     await db_session.commit()
     assert await detect_internal_transfers(db_session, pid) == 1
+
+
+async def _same_currency(db, seed_data, debit_day, credit_days):
+    """One debit on one account, one credit of the same amount per day on another."""
+    pid = seed_data["profile"].id
+    other = Account(profile_id=pid, name="Livret", bank_name="B", account_type=AccountType.epargne, currency="EUR")
+    db.add(other)
+    await db.commit()
+    db.add(Transaction(profile_id=pid, account_id=seed_data["account_courant"].id, date=debit_day,
+                       description="VIREMENT EPARGNE", amount_cents=5000, currency="EUR", is_debit=True, import_hash="d"))
+    credits = [Transaction(profile_id=pid, account_id=other.id, date=d, description="VIREMENT RECU",
+                           amount_cents=5000, currency="EUR", is_debit=False, import_hash=f"c{i}")
+               for i, d in enumerate(credit_days)]
+    db.add_all(credits)
+    await db.commit()
+    return pid, credits
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("day,pairs", [(7, 1), (6, 0), (13, 1), (14, 0)])
+async def test_the_date_gap_is_three_days_either_side(db_session, seed_data, day, pairs):
+    pid, _ = await _same_currency(db_session, seed_data, date(2026, 6, 10), [date(2026, 6, day)])
+    assert await detect_internal_transfers(db_session, pid) == pairs
+
+
+@pytest.mark.asyncio
+async def test_of_several_candidates_the_oldest_is_taken(db_session, seed_data):
+    pid, credits = await _same_currency(
+        db_session, seed_data, date(2026, 6, 10), [date(2026, 6, 12), date(2026, 6, 8), date(2026, 6, 10)])
+    assert await detect_internal_transfers(db_session, pid) == 1
+    for c in credits:
+        await db_session.refresh(c)
+    assert [c.is_internal_transfer for c in credits] == [False, True, False]

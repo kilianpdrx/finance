@@ -1,4 +1,7 @@
 import logging
+from collections import defaultdict
+from datetime import timedelta
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from models import Transaction, Account
@@ -52,6 +55,13 @@ async def detect_internal_transfers(db: AsyncSession, profile_id: int | None = N
     debits = [t for t in unmatched if t.is_debit]
     credits = [t for t in unmatched if not t.is_debit]
 
+    # By day, so a debit is only compared with the credits of the days around it —
+    # not with every credit of every year. Oldest day first, as `unmatched` is: the
+    # order decides which of several candidates is taken.
+    credits_by_day: dict = defaultdict(list)
+    for c in credits:
+        credits_by_day[c.date].append(c)
+
     matched_count = 0
     rates = RateCache()  # one FX memo for the whole scan
 
@@ -75,12 +85,12 @@ async def detect_internal_transfers(db: AsyncSession, profile_id: int | None = N
         
         # Find matching credits
         potential_matches = []
-        for c in credits:
+        nearby = (c for gap in range(-max_days, max_days + 1)
+                  for c in credits_by_day.get(d.date + timedelta(days=gap), ()))
+        for c in nearby:
             if c.is_internal_transfer:
                 continue
             if d.account_id == c.account_id:
-                continue
-            if abs((d.date - c.date).days) > max_days:
                 continue
             if await _amounts_match(d, c):
                 potential_matches.append(c)
