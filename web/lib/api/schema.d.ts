@@ -911,6 +911,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/net-worth-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Net Worth Change
+         * @description How the summary's `net_worth_cents` moved since the end of last month: same
+         *     measure (loans deducted), as of today whatever the period on screen.
+         *
+         *     Its own endpoint because it may wait for the holdings' price history, which the
+         *     summary must not. An account whose balance was not known last month is left
+         *     out: entering the series is not a gain.
+         */
+        get: operations["net_worth_change_api_analytics_net_worth_change_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/analytics/recurring": {
         parameters: {
             query?: never;
@@ -3707,6 +3732,17 @@ export interface components {
              */
             logic_operator: string;
         };
+        /**
+         * NetWorthChange
+         * @description The net worth of today against the end of last month, loans deducted.
+         *     None: no account had a known balance last month (or it was 0, for the percentage).
+         */
+        NetWorthChange: {
+            /** Change Cents */
+            change_cents: number | null;
+            /** Change Percent */
+            change_percent: number | null;
+        };
         /** ParsedHoldingPreview */
         ParsedHoldingPreview: {
             /** Ticker */
@@ -6469,6 +6505,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    net_worth_change_api_analytics_net_worth_change_get: {
+        parameters: {
+            query?: {
+                account_ids?: string | null;
+                currency?: string | null;
+            };
+            header?: {
+                "X-Profile-Id"?: number | null;
+                "X-Profile-Unlock"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetWorthChange"];
                 };
             };
             /** @description Validation Error */

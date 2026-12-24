@@ -28,11 +28,11 @@ export function LoansWidget() {
               <div key={l.id} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <span className="truncate font-medium">{l.name}</span>
-                  <span className="nums blurable shrink-0 text-xs font-semibold text-destructive">
+                  <span className="nums blurable shrink-0 text-xs font-semibold text-negative">
                     {formatCents(-l.remaining_cents, l.currency)}
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="text-right text-[11px] text-muted-foreground">{Math.round(pct)}% remboursé</p>

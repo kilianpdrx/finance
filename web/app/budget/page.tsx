@@ -129,7 +129,8 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
   const years = useMemo(() => Array.from(new Set(targetMonths.map(yearOf))).map(Number).sort(), [targetMonths]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pendingPrepend = useRef(0);
+  // The month to keep in place while earlier ones are added, and where it was.
+  const pendingPrepend = useRef<{ month: string; left: number } | null>(null);
   const extending = useRef(false);
   const rafPending = useRef(false);
   const inited = useRef(false);
@@ -145,9 +146,13 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
   // fire a second extension before the position adjustment lands (which caused a
   // visible jump / double-jump when scrolling quickly).
   useLayoutEffect(() => {
-    if (pendingPrepend.current && scrollRef.current) {
-      scrollRef.current.scrollLeft += pendingPrepend.current * COL_W;
-      pendingPrepend.current = 0;
+    const el = scrollRef.current;
+    const kept = pendingPrepend.current;
+    if (kept && el) {
+      // Measured, not counted in COL_W: columns shrink to their content.
+      const th = el.querySelector<HTMLElement>(`th[data-month="${kept.month}"]`);
+      if (th) el.scrollLeft = th.offsetLeft - kept.left;
+      pendingPrepend.current = null;
     }
     const t = setTimeout(() => { extending.current = false; }, 180);
     return () => clearTimeout(t);
@@ -163,8 +168,10 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
       const el = scrollRef.current;
       if (!el || extending.current) return;
       if (el.scrollLeft < COL_W * 2) {
+        const first = el.querySelector<HTMLElement>("th[data-month]");
+        if (!first) return;
         extending.current = true;
-        pendingPrepend.current = STEP;
+        pendingPrepend.current = { month: first.dataset.month!, left: first.offsetLeft - el.scrollLeft };
         setRange((r) => ({ ...r, start: r.start - STEP }));
       } else if (el.scrollLeft + el.clientWidth > el.scrollWidth - COL_W * 2) {
         extending.current = true;
@@ -203,6 +210,18 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
   // The selected cell's amounts, read from the current data so the panel follows
   // a category change made from it.
   const selectedAmounts = useMemo(() => (data && selected ? selectionAmounts(data, selected) : null), [data, selected]);
+
+  // The table only comes to rest on a whole column, right of the fixed one: cut by
+  // it, « 2 980,0 € » read « 980,0 € ». The snap needs that column's real width.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    const label = el?.querySelector<HTMLElement>("thead th");
+    if (!el || !label) return;
+    const observer = new ResizeObserver(() => { el.style.scrollPaddingLeft = `${label.offsetWidth}px`; });
+    el.style.scrollPaddingLeft = `${label.offsetWidth}px`;
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [loading]);
 
   // On first data, bring the current month into view: a third of the way into
   // the months area, with the previous months to its left. Measured on the real
@@ -517,7 +536,7 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
       {loading || !data ? (
         <Skeleton className="h-[28rem] w-full rounded-2xl" />
       ) : (
-        <div ref={scrollRef} onScroll={onScroll} className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
+        <div ref={scrollRef} onScroll={onScroll} className="snap-x snap-mandatory overflow-x-auto rounded-2xl border border-border bg-surface shadow-sm">
           <table className="table-fixed whitespace-nowrap text-sm">
             <thead>
               <tr className="bg-muted">
@@ -533,12 +552,12 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
                   const isCurrent = m === currentMonth;
                   return (
                     <Fragment key={m}>
-                      <th data-current-month={isCurrent || undefined}
-                        className={`w-24 px-2 py-2 text-center text-xs font-semibold ${isCurrent ? "border-b-2 border-brand text-brand" : "text-muted-foreground"}`}>
+                      <th data-month={m} data-current-month={isCurrent || undefined}
+                        className={`w-24 snap-start px-2 py-2 text-center text-xs font-semibold ${isCurrent ? "border-b-2 border-brand text-brand" : "text-muted-foreground"}`}>
                         {formatMonthLabel(m)}
                       </th>
                       {yearBoundaries.has(i) && (
-                        <th className="w-24 border-l-2 border-border px-2 py-2 text-right text-xs font-bold text-foreground">Total {yearOf(m)}</th>
+                        <th className="w-24 snap-start border-l-2 border-border px-2 py-2 text-right text-xs font-bold text-foreground">Total {yearOf(m)}</th>
                       )}
                     </Fragment>
                   );

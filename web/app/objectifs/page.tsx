@@ -14,7 +14,7 @@ import { formatCents } from "@/lib/format";
 
 function ProgressBar({ value, color }: { value: number; color?: string }) {
   return (
-    <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+    <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
       <div className="h-full transition-all duration-500 ease-in-out"
         style={{ width: `${Math.min(100, Math.max(0, value))}%`, backgroundColor: color || "var(--brand)" }} />
     </div>
@@ -84,7 +84,7 @@ export default function GoalsPage() {
                   </Button>
                   <Button variant="ghost" size="icon" className="size-8" aria-label="Supprimer l'objectif"
                     onClick={(e) => { e.stopPropagation(); removeGoal(goal); }}>
-                    <Trash2 className="size-4 text-destructive" />
+                    <Trash2 className="size-4 text-negative" />
                   </Button>
                 </div>
               </div>

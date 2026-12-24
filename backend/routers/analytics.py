@@ -13,7 +13,7 @@ from schemas import (
     AnalyticsSummary, CashFlowMonth, CategoryBreakdown, CurrencyBalance,
     RecurringTransaction, RecurringMember, BudgetTableRow, BudgetTableCell,
     BudgetSectionRow, BudgetFullResponse,
-    cents_to_display, AnalyticsCurrency, PlannedCellEntry,
+    cents_to_display, AnalyticsCurrency, NetWorthChange, PlannedCellEntry,
 )
 from ownership import require_account, require_category
 from services.base_currency import get_base_currency
@@ -85,6 +85,30 @@ async def analytics_currency(
     return AnalyticsCurrency(currency=await scope_currency(db, pid, _parse_account_ids(account_ids)))
 
 
+async def _loan_debt_cents(db: AsyncSession, acc: Account, as_of: date) -> Optional[int]:
+    """What is still owed on a loan account at a date, from its amortization
+    schedule. None: not a loan, or its details are too incomplete to tell."""
+    from models import AccountType, LoanDetails, LoanExtraPayment
+    from services.loans import compute_amortization
+
+    if acc.account_type != AccountType.emprunt:
+        return None
+    details = (await db.execute(select(LoanDetails).where(LoanDetails.account_id == acc.id))).scalar_one_or_none()
+    if details is None or not details.principal_cents:
+        return None
+    extras = (await db.execute(select(LoanExtraPayment).where(LoanExtraPayment.account_id == acc.id))).scalars().all()
+    amort = compute_amortization(
+        principal_cents=details.principal_cents,
+        annual_rate_pct=details.interest_rate_pct,
+        term_months=details.term_months,
+        start_date=details.start_date,
+        monthly_payment_cents=details.monthly_payment_cents,
+        extra_payments=[(e.date, e.amount_cents) for e in extras],
+        as_of=as_of,
+    )
+    return amort["remaining_cents"] if amort["computable"] else None
+
+
 @router.get("/summary", response_model=AnalyticsSummary)
 async def summary(
     date_from: Optional[date] = None,
@@ -135,9 +159,8 @@ async def summary(
     today = date.today()
 
     from sqlalchemy.orm import selectinload
-    from models import AccountType, LoanExtraPayment
+    from models import AccountType
     from routers.investments import holdings_value_by_account
-    from services.loans import compute_amortization
 
     acc_q2 = (
         select(Account)
@@ -191,19 +214,9 @@ async def summary(
         if is_loan:
             # A loan's contribution to net worth is its outstanding debt (negative),
             # derived from the amortization schedule — no manual snapshot needed.
-            extras = (await db.execute(
-                select(LoanExtraPayment).where(LoanExtraPayment.account_id == acc_id)
-            )).scalars().all()
-            amort = compute_amortization(
-                principal_cents=acc.loan_details.principal_cents,
-                annual_rate_pct=acc.loan_details.interest_rate_pct,
-                term_months=acc.loan_details.term_months,
-                start_date=acc.loan_details.start_date,
-                monthly_payment_cents=acc.loan_details.monthly_payment_cents,
-                extra_payments=[(e.date, e.amount_cents) for e in extras],
-            )
-            if amort["computable"]:
-                balance = -amort["remaining_cents"]
+            debt = await _loan_debt_cents(db, acc, today)
+            if debt is not None:
+                balance = -debt
         else:
             # Holdings-priced investment accounts carry their value in positions,
             # which SUPERSEDES the snapshot/transaction balance (avoids double-count).
@@ -463,6 +476,100 @@ async def cash_flow(
     ]
 
 
+async def _balances_by_month(
+    db: AsyncSession, pid: int, parsed_ids: Optional[List[int]],
+    date_from: Optional[date], date_to: Optional[date],
+) -> tuple[dict[int, Account], dict[str, dict[int, int]], dict[int, int]]:
+    """Each active account's balance at the end of the months where it is known,
+    in its own currency: ``{"YYYY-MM": {account_id: cents}}`` — and, for an account
+    with transactions, what it held before the first one.
+
+    A month's balance never depends on the period asked for: it is worked out from
+    ALL the account's transactions, `date_to` only stopping the count (a period
+    ending mid-month). `date_from` is not a filter here — starting the count at the
+    period lost everything between the last statement and it — it only says how far
+    back the holdings' history is wanted."""
+    acc_q = select(Account).where(Account.profile_id == pid, Account.is_active == True)  # noqa: E712
+    if parsed_ids:
+        acc_q = acc_q.where(Account.id.in_(parsed_ids))
+    acc_map = {a.id: a for a in (await db.execute(acc_q)).scalars()}
+
+    days: dict[int, list] = defaultdict(list)
+    for r in await db.execute(
+        select(
+            Transaction.account_id,
+            Transaction.date,
+            func.sum(Transaction.amount_cents * func.iif(Transaction.is_debit == False, 1, -1)).label("net"),  # noqa: E712
+        )
+        .where(Transaction.profile_id == pid)
+        .group_by(Transaction.account_id, Transaction.date)
+        .order_by(Transaction.date)
+    ):
+        if r.account_id in acc_map:
+            days[r.account_id].append((r.date, r.net))
+
+    statements: dict[int, list] = defaultdict(list)
+    for snap in (await db.execute(
+        select(AccountBalanceSnapshot)
+        .where(AccountBalanceSnapshot.profile_id == pid)
+        .order_by(AccountBalanceSnapshot.date, AccountBalanceSnapshot.id)
+    )).scalars():
+        if snap.account_id in acc_map:
+            statements[snap.account_id].append(snap)
+
+    def counted(d: date) -> bool:
+        return date_to is None or d <= date_to
+
+    monthly: dict[str, dict[int, int]] = defaultdict(dict)
+    opening: dict[int, int] = {}
+    for acc_id in acc_map:
+        moves, snaps = days.get(acc_id), statements.get(acc_id, [])
+        if not moves:
+            # Statements only: each one is a known balance.
+            for snap in snaps:
+                if counted(snap.date):
+                    monthly[snap.date.strftime("%Y-%m")][acc_id] = snap.amount_cents
+            continue
+        # Anchored on the latest statement: what the account held before its first transaction.
+        balance = 0
+        if snaps:
+            last = snaps[-1]
+            balance = last.amount_cents - sum(net for d, net in moves if d <= last.date)
+            if counted(last.date):
+                monthly[last.date.strftime("%Y-%m")][acc_id] = last.amount_cents
+        opening[acc_id] = balance
+        for d, net in moves:
+            if counted(d):
+                balance += net
+                monthly[d.strftime("%Y-%m")][acc_id] = balance
+
+    # Holdings-priced investment accounts have no transactions/snapshots — inject
+    # their reconstructed month-end value (clamped to the requested window) so they
+    # count toward net worth, matching the Investissements page.
+    from routers.investments import _holdings_monthly_values, account_holdings_value_cents
+    from models import AccountType
+    today_month = date.today().strftime("%Y-%m")
+    known = sorted(monthly)
+    lo = min([m for m in (known[0] if known else None, date_from.strftime("%Y-%m") if date_from else None) if m], default=None)
+    hi = date_to.strftime("%Y-%m") if date_to else (known[-1] if known else None)
+    # The current month within the window gets the live holdings value (includes
+    # locked / no-history positions); earlier months use historical reconstruction.
+    current_month = today_month if (not hi or today_month <= hi) and (not lo or today_month >= lo) else None
+    for acc in acc_map.values():
+        if acc.account_type != AccountType.investissement:
+            continue
+        for entry in await _holdings_monthly_values(db, acc.id, acc.currency or "EUR"):
+            m = entry["month"]
+            if (lo and m < lo) or (hi and m > hi) or m == current_month:
+                continue
+            monthly[m][acc.id] = entry["amount_cents"]
+        if current_month:
+            live = await account_holdings_value_cents(db, acc.id, acc.currency or "EUR")
+            if live:
+                monthly[current_month][acc.id] = live
+    return acc_map, monthly, opening
+
+
 @router.get("/net-worth")
 async def net_worth_history(
     date_from: Optional[date] = None,
@@ -475,109 +582,85 @@ async def net_worth_history(
     parsed_ids = _parse_account_ids(account_ids)
     base_ccy = await scope_currency(db, pid, parsed_ids, currency)
     rates = RateCache()  # memoize rate lookups for this request
+    acc_map, monthly, _ = await _balances_by_month(db, pid, parsed_ids, date_from, date_to)
 
-    filters = _date_filters(date_from, date_to)
-    filters.append(Transaction.profile_id == pid)
-    if parsed_ids:
-        filters.append(Transaction.account_id.in_(parsed_ids))
-    base = and_(*filters)
-
-    rows = await db.execute(
-        select(
-            func.strftime("%Y-%m", Transaction.date).label("month"),
-            Transaction.account_id,
-            func.sum(
-                Transaction.amount_cents * func.iif(Transaction.is_debit == False, 1, -1)
-            ).label("net"),
-        )
-        .where(base)
-        .group_by("month", Transaction.account_id)
-        .order_by("month")
-    )
-
-    account_running: dict = defaultdict(int)
-    monthly_totals: dict = defaultdict(dict)
-
-    for r in rows:
-        account_running[r.account_id] += r.net
-        monthly_totals[r.month][r.account_id] = account_running[r.account_id]
-
-    snap_result = await db.execute(
-        select(AccountBalanceSnapshot).where(AccountBalanceSnapshot.profile_id == pid).order_by(AccountBalanceSnapshot.date)
-    )
-    latest_snap: dict = {}
-    for snap in snap_result.scalars():
-        latest_snap[snap.account_id] = snap
-
-    for acc_id, snap in latest_snap.items():
-        snap_month = snap.date.strftime("%Y-%m")
-        running_at_snap = 0
-        for month in sorted(monthly_totals.keys()):
-            if month <= snap_month and acc_id in monthly_totals[month]:
-                running_at_snap = monthly_totals[month][acc_id]
-
-        offset = snap.amount_cents - running_at_snap
-
-        for month in monthly_totals:
-            if acc_id in monthly_totals[month]:
-                monthly_totals[month][acc_id] += offset
-
-        if snap_month not in monthly_totals:
-            monthly_totals[snap_month][acc_id] = snap.amount_cents
-        elif acc_id not in monthly_totals[snap_month]:
-            monthly_totals[snap_month][acc_id] = snap.amount_cents
-
-    acc_q = select(Account).where(Account.profile_id == pid, Account.is_active == True)  # noqa: E712
-    if parsed_ids:
-        acc_q = acc_q.where(Account.id.in_(parsed_ids))
-    all_accounts = await db.execute(acc_q)
-    acc_map = {a.id: a for a in all_accounts.scalars()}
-
-    # Holdings-priced investment accounts have no transactions/snapshots — inject
-    # their reconstructed month-end value (clamped to the requested window) so they
-    # count toward net worth, matching the Investissements page.
-    from routers.investments import _holdings_monthly_values, account_holdings_value_cents
-    from models import AccountType
-    today = date.today()
-    today_month = today.strftime("%Y-%m")
-    existing_months = sorted(monthly_totals.keys())
-    lo = date_from.strftime("%Y-%m") if date_from else (existing_months[0] if existing_months else None)
-    hi = date_to.strftime("%Y-%m") if date_to else (existing_months[-1] if existing_months else None)
-    # The current month within the window gets the live holdings value (includes
-    # locked / no-history positions); earlier months use historical reconstruction.
-    current_month = today_month if (not hi or today_month <= hi) and (not lo or today_month >= lo) else None
-    for acc in acc_map.values():
-        if acc.account_type != AccountType.investissement:
-            continue
-        for entry in await _holdings_monthly_values(db, acc.id, acc.currency or "EUR"):
-            m = entry["month"]
-            if (lo and m < lo) or (hi and m > hi) or m == current_month:
-                continue
-            monthly_totals.setdefault(m, {})[acc.id] = entry["amount_cents"]
-        if current_month:
-            live = await account_holdings_value_cents(db, acc.id, acc.currency or "EUR")
-            if live:
-                monthly_totals.setdefault(current_month, {})[acc.id] = live
-
-    result = []
-    last_known: dict = {}
-    for month in sorted(monthly_totals.keys()):
-        # Carry each account's last-known balance forward so it persists in months
-        # where it has no new data (otherwise a holdings/snapshot account would drop
-        # out of the total on months without a transaction).
-        last_known.update(monthly_totals[month])
+    async def point(month: str, balances: dict[int, int]) -> dict:
         entry = {"month": month, "total": 0}
-        for acc_id, balance in last_known.items():
-            acc = acc_map.get(acc_id)
-            if not acc:
-                continue
-            acc_ccy = acc.currency or "EUR"
-            converted = await rates.convert(db, balance, acc_ccy, base_ccy, _month_end(month))
+        for acc_id, balance in balances.items():
+            acc = acc_map[acc_id]
+            converted = await rates.convert(db, balance, acc.currency or "EUR", base_ccy, _month_end(month))
             entry[acc.name] = converted
             entry[f"{acc.name}_native"] = balance
             entry["total"] += converted
-        result.append(entry)
+        return entry
+
+    first = date_from.strftime("%Y-%m") if date_from else None
+    result = []
+    last_known: dict[int, int] = {}
+    for month in sorted(monthly):
+        # Carry each account's last-known balance forward so it persists in months
+        # where it has no new data (otherwise a holdings/snapshot account would drop
+        # out of the total on months without a transaction) — including into the
+        # period from the months before it.
+        last_known.update(monthly[month])
+        if first is None or month >= first:
+            result.append(await point(month, last_known))
+    if not result and last_known:
+        # Nothing moved during the period: the balances it opened with still stand.
+        month = min(date_to or date.today(), date.today()).strftime("%Y-%m")
+        if first is None or month >= first:
+            result.append(await point(month, last_known))
     return result
+
+
+@router.get("/net-worth-change", response_model=NetWorthChange)
+async def net_worth_change(
+    account_ids: Optional[str] = None,
+    currency: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    pid: int = Depends(current_profile_id),
+):
+    """How the summary's `net_worth_cents` moved since the end of last month: same
+    measure (loans deducted), as of today whatever the period on screen.
+
+    Its own endpoint because it may wait for the holdings' price history, which the
+    summary must not. An account whose balance was not known last month is left
+    out: entering the series is not a gain."""
+    from models import AccountType
+    parsed_ids = _parse_account_ids(account_ids)
+    base_ccy = await scope_currency(db, pid, parsed_ids, currency)
+    rates = RateCache()
+    today = date.today()
+    this_month, last_month_end = today.strftime("%Y-%m"), today.replace(day=1) - timedelta(days=1)
+    acc_map, monthly, opening = await _balances_by_month(db, pid, parsed_ids, None, today)
+
+    # An account whose first transaction is this month held its opening balance until
+    # then (the money moved into it left another one). Not an investment account: its
+    # positions, not its transactions, make its value.
+    before = {i: b for i, b in opening.items() if acc_map[i].account_type != AccountType.investissement}
+    now = dict(before)
+    for month in sorted(monthly):
+        now.update(monthly[month])
+        if month < this_month:
+            before.update(monthly[month])
+    for acc in acc_map.values():
+        debt_now = await _loan_debt_cents(db, acc, today)
+        if debt_now is not None:   # supersedes any statement, as in the summary
+            now[acc.id] = -debt_now
+            before[acc.id] = -await _loan_debt_cents(db, acc, last_month_end)
+
+    if not before:
+        return NetWorthChange(change_cents=None, change_percent=None)
+    previous = current = 0
+    for acc_id, balance in before.items():
+        ccy = acc_map[acc_id].currency or "EUR"
+        previous += await rates.convert(db, balance, ccy, base_ccy, last_month_end)
+        current += await rates.convert(db, now[acc_id], ccy, base_ccy, today)
+    change = current - previous
+    return NetWorthChange(
+        change_cents=change,
+        change_percent=round(change / abs(previous) * 100, 1) if previous else None,
+    )
 
 
 def _as_recurring(group: LabelGroup) -> RecurringTransaction:

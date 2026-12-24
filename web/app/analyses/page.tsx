@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SortHeader, type SortState } from "@/components/ui/sort-header";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { SpendingDonut } from "@/components/charts/spending-donut";
+import { categoryColor } from "@/lib/category-color";
 import { CashflowChart } from "@/components/charts/cashflow-chart";
 import { CategoryTrendGrid } from "@/components/charts/category-trend-grid";
 import { TrendTotalChart } from "@/components/charts/trend-total-chart";
@@ -186,7 +187,7 @@ export default function AnalysesPage() {
 
   const accName = (id: number) => accounts.find((a) => a.id === id)?.name ?? `Compte ${id}`;
   const catAccountId = (id: number | null) => categories.find((c) => c.id === id)?.account_id ?? null;
-  const catColor = (id: number | null) => categories.find((c) => c.id === id)?.color ?? "#94a3b8";
+  const catColor = (id: number | null) => categoryColor(categories, id);
 
   // Small tinted badge describing a category's type (Revenu / Fixe / Variable).
   const typeBadge = (id: number | null) => {

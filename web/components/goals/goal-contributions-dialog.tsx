@@ -47,7 +47,7 @@ function Inner({ goal }: { goal: Goal }) {
             <span className="nums blurable text-2xl font-bold">{formatCents(goal.current_amount_cents, "EUR")}</span>
             <span className="text-sm text-muted-foreground">/ {formatCents(goal.target_amount_cents, "EUR")}</span>
           </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-secondary">
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full transition-all" style={{ width: `${pct}%`, backgroundColor: goal.color }} />
           </div>
         </div>

@@ -24,6 +24,7 @@ import {
   useCashFlow,
   useByCategory,
   useNetWorth,
+  useNetWorthChange,
   useActiveProfile,
   useSettings,
 } from "@/lib/api/hooks";
@@ -42,6 +43,7 @@ export default function DashboardPage() {
   const cashFlow = useCashFlow(query);
   const byCategory = useByCategory(query);
   const netWorth = useNetWorth(query);
+  const netWorthChange = useNetWorthChange(query.account_ids);
   const activeProfile = useActiveProfile();
   const baseCurrency = useSettings().data?.base_currency;
   const { dismissed: dismissedHints, dismiss: dismissHint } = useHintsStore();
@@ -85,13 +87,12 @@ export default function DashboardPage() {
   const showNextStep = s !== undefined && s.last_transaction_date == null && !dismissedHints.includes(onboardingHintId);
   const nw = netWorth.data ?? [];
   const patrimoine = patrimoineByType(nw, accounts);
-  const nwDelta =
-    nw.length >= 2
-      ? ((Number(nw[nw.length - 1].total) - Number(nw[nw.length - 2].total)) / Math.abs(Number(nw[nw.length - 2].total) || 1)) * 100
-      : null;
+  // Same measure as the amount above it (loans deducted, as of today). The chart's
+  // last two points would not do: they leave loans out and follow the period.
+  const nwDelta = netWorthChange.data?.change_percent;
 
   const kpis = [
-    { label: "Patrimoine", valueCents: s?.net_worth_cents ?? 0, icon: Landmark, accent: "brand" as const, deltaPercent: nwDelta, hint: "vs mois précédent" },
+    { label: "Patrimoine", valueCents: s?.net_worth_cents ?? 0, icon: Landmark, accent: "brand" as const, deltaPercent: nwDelta, hint: nwDelta != null ? "vs fin du mois dernier" : undefined },
     { label: "Revenus", valueCents: s?.total_income_cents ?? 0, icon: TrendingUp, accent: "positive" as const, hint: "sur la période" },
     { label: "Dépenses", valueCents: s?.total_expenses_cents ?? 0, icon: TrendingDown, accent: "negative" as const, hint: "sur la période" },
     {
@@ -143,7 +144,7 @@ export default function DashboardPage() {
           <Card className="flex h-full flex-col">
             <CardHeader>
               <CardTitle>Évolution du patrimoine</CardTitle>
-              <CardDescription>Solde net cumulé par mois</CardDescription>
+              <CardDescription>{(s?.total_loans_cents ?? 0) > 0 ? "Solde cumulé par mois, hors emprunts" : "Solde net cumulé par mois"}</CardDescription>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col pt-2">
               {netWorth.isLoading ? (

@@ -245,4 +245,56 @@ test.describe("Budget", () => {
       await api.deleteProfile(profile.id);
     }
   });
+
+  test("sur un téléphone, la colonne fixe ne coupe jamais un montant", async ({ page, api }) => {
+    const profile = await budgetProfile(api, "Budget téléphone E2E");
+    try {
+      await useProfile(page, profile.id);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/budget");
+      await expectAppReady(page);
+      await expect(page.locator("th[data-current-month]")).toBeVisible();
+
+      // How far the column at the edge of the fixed one is hidden under it.
+      const cut = () => page.evaluate(() => {
+        const edge = document.querySelector("thead th")!.getBoundingClientRect().right;
+        const under = [...document.querySelectorAll("tr:nth-child(2) th")].map((th) => th.getBoundingClientRect())
+          .find((r) => r.left < edge - 1 && r.right > edge + 1);
+        return under ? Math.round(edge - under.left) : 0;
+      });
+      await expect.poll(cut).toBe(0);
+      const scroller = page.locator("div.snap-x");
+      for (const dx of [35, 50, -110]) {
+        await scroller.evaluate((el, by) => el.scrollBy({ left: by }), dx);
+        await expect.poll(cut).toBe(0);
+      }
+    } finally {
+      await api.deleteProfile(profile.id);
+    }
+  });
+
+  test("ajouter des mois plus anciens laisse en place ceux affichés", async ({ page, api }) => {
+    const profile = await budgetProfile(api, "Budget défilement E2E");
+    try {
+      await useProfile(page, profile.id);
+      await page.goto("/budget");
+      await expectAppReady(page);
+      await expect(page.locator("th[data-current-month]")).toBeVisible();
+      const months = page.locator("th[data-month]");
+      // The table may add months on its own when it opens, then ignores scrolling for a moment.
+      let seen = 0;
+      await expect.poll(async () => { const n = await months.count(); const same = n === seen; seen = n; return same; }, { intervals: [400] }).toBe(true);
+      const before = seen;
+      const first = (await months.first().getAttribute("data-month"))!;
+      await page.locator("div.snap-x").evaluate((el) => { el.scrollLeft = 0; });
+      await expect.poll(() => months.count()).toBeGreaterThan(before);
+      // The month that was first is still the one beside the fixed column.
+      await expect.poll(() => page.evaluate((m) => {
+        const edge = document.querySelector("thead th")!.getBoundingClientRect().right;
+        return Math.abs(document.querySelector(`th[data-month="${m}"]`)!.getBoundingClientRect().left - edge) < 2;
+      }, first)).toBe(true);
+    } finally {
+      await api.deleteProfile(profile.id);
+    }
+  });
 });

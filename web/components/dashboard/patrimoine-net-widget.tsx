@@ -33,7 +33,7 @@ export function PatrimoineNetWidget({
         </div>
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">Dettes</span>
-          <span className="nums blurable font-medium text-destructive">
+          <span className="nums blurable font-medium text-negative">
             {totalLoansCents > 0 ? formatCents(-totalLoansCents, currency) : formatCents(0, currency)}
           </span>
         </div>

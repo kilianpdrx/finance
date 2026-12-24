@@ -31,4 +31,31 @@ test.describe("Analyses", () => {
       await api.deleteProfile(profile.id);
     }
   });
+
+  test("le donut donne à une catégorie la même couleur que le tableau", async ({ page, api }) => {
+    const profile = await api.createProfile("Analyses couleurs E2E");
+    api.profileId = profile.id;
+    try {
+      const account = await api.createAccount({ name: "Compte courant", bank_name: "Bank A" });
+      await api.importCsv(account.id, ["Date;Libelle;Montant",
+        `${thisMonth}-01;GARAGE DU PORT;-900,00`, `${thisMonth}-01;EPICERIE DU COIN;-80,00`].join("\n") + "\n");
+      const [garage] = await api.transactions({ search: "GARAGE" });
+      const [epicerie] = await api.transactions({ search: "EPICERIE" });
+      await api.setCategory(garage.id, "Transport");
+      await api.setCategory(epicerie.id, "Alimentation");
+
+      await useProfile(page, profile.id);
+      await page.goto("/analyses");
+      await expectAppReady(page);
+      const colorOf = (el: Element) => getComputedStyle(el).backgroundColor;
+      for (const name of ["Transport", "Alimentation"]) {
+        const inTable = page.getByRole("row", { name: new RegExp(name) }).first().locator("span.rounded-full").first();
+        const inLegend = page.locator("main li", { hasText: name }).first().locator("span.rounded-full").first();
+        await expect(inLegend).toBeVisible();
+        expect(await inLegend.evaluate(colorOf)).toBe(await inTable.evaluate(colorOf));
+      }
+    } finally {
+      await api.deleteProfile(profile.id);
+    }
+  });
 });

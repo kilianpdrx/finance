@@ -32,7 +32,7 @@ export function GoalsWidget({ currency }: { currency: string }) {
                     {formatCents(g.current_amount_cents, currency)} / {formatCents(g.target_amount_cents, currency)}
                   </span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div className="h-full transition-all" style={{ width: `${pct}%`, backgroundColor: g.color }} />
                 </div>
                 {pct < 100 && g.projected_months != null && (

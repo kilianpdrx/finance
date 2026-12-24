@@ -270,6 +270,12 @@ export function useByCategory(query: AnalyticsQuery) {
 export function useNetWorth(query: AnalyticsQuery) {
   return useQuery({ queryKey: ["analytics", "net-worth", query], queryFn: () => unwrap(api.GET("/api/analytics/net-worth", { params: { query } })) as Promise<NetWorthPoint[]> });
 }
+/** The « Patrimoine » amount against the end of last month: as of today, like that
+ *  amount, whatever the period on screen — hence no dates in the key. */
+export function useNetWorthChange(accountIds: string | null | undefined) {
+  const query = { account_ids: accountIds ?? undefined };
+  return useQuery({ queryKey: ["analytics", "net-worth-change", query], queryFn: () => unwrap(api.GET("/api/analytics/net-worth-change", { params: { query } })) });
+}
 
 /** By-category breakdown fetched once per account (for the per-account donut row).
  *  Reuses the existing /by-category endpoint; one parallel query per account id. */

@@ -405,6 +405,12 @@ class AnalyticsSummary(BaseModel):
     # (a missing FX rate) — the totals are provisional and the UI should flag it.
     fx_incomplete: bool = False
 
+class NetWorthChange(BaseModel):
+    """The net worth of today against the end of last month, loans deducted.
+    None: no account had a known balance last month (or it was 0, for the percentage)."""
+    change_cents: Optional[int]
+    change_percent: Optional[float]
+
 class CashFlowMonth(BaseModel):
     month: str
     income_cents: int

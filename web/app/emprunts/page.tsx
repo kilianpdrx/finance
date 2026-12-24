@@ -57,7 +57,7 @@ export default function LoansPage() {
           <h1 className="text-2xl font-bold tracking-tight">Emprunts &amp; Dettes</h1>
           <p className="text-muted-foreground">
             {loans.length > 0
-              ? <>Total restant dû : <span className="nums blurable font-semibold text-destructive">{formatCents(totalDebt)}</span></>
+              ? <>Total restant dû : <span className="nums blurable font-semibold text-negative">{formatCents(totalDebt)}</span></>
               : "Gérez vos emprunts et suivez leur remboursement."}
           </p>
         </div>
@@ -111,7 +111,7 @@ export default function LoansPage() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="nums blurable text-2xl font-bold text-destructive">{formatCents(-loan.remaining_cents, loan.currency)}</p>
+                    <p className="nums blurable text-2xl font-bold text-negative">{formatCents(-loan.remaining_cents, loan.currency)}</p>
                     <p className="text-sm font-medium text-muted-foreground">Restant dû</p>
                   </div>
                 </div>
@@ -133,7 +133,7 @@ export default function LoansPage() {
                         <span>Remboursé : {formatCents(loan.paid_principal_cents, loan.currency)}</span>
                         <span>Emprunté : {formatCents(loan.principal_cents ?? 0, loan.currency)}</span>
                       </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-secondary">
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
                         <div className="h-full bg-brand transition-all" style={{ width: `${progress}%` }} />
                       </div>
                       <p className="text-right text-xs font-medium text-brand">{Math.round(progress)}% remboursé</p>
