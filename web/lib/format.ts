@@ -15,6 +15,19 @@ export function currencySymbol(code: string): string {
   return CURRENCY_SYMBOLS[code.toUpperCase()] ?? code;
 }
 
+/** One formatter per number of decimals: building one costs far more than using it,
+ *  and the budget table formats thousands of amounts. */
+const moneyFormats = new Map<number, Intl.NumberFormat>();
+
+function moneyFormat(decimals: number): Intl.NumberFormat {
+  let nf = moneyFormats.get(decimals);
+  if (!nf) {
+    nf = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    moneyFormats.set(decimals, nf);
+  }
+  return nf;
+}
+
 interface MoneyOpts {
   sign?: boolean;
   decimals?: number;
@@ -24,10 +37,7 @@ interface MoneyOpts {
 export function formatCents(cents: number, currency = "EUR", opts: MoneyOpts = {}): string {
   const { sign = false, decimals = 0 } = opts;
   const abs = Math.abs(cents);
-  const formatted = (abs / 100).toLocaleString("fr-FR", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  const formatted = moneyFormat(decimals).format(abs / 100);
   const base = `${formatted} ${currencySymbol(currency)}`;
   // An amount that DISPLAYS as zero takes no sign: "+0 €" and "−0 €" say nothing.
   if (Number((abs / 100).toFixed(decimals)) === 0) return base;

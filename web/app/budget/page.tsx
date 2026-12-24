@@ -105,7 +105,7 @@ export default function BudgetPage() {
 }
 
 function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelection; setAccountSel: (v: CourantSelection) => void }) {
-  const { data: accounts = [] } = useAccounts();
+  const { data: accounts = [], isFetched: accountsFetched } = useAccounts();
   const courant = useMemo(() => accounts.filter((a) => a.account_type === "courant"), [accounts]);
   const courantIds = courant.map((a) => a.id);
   const courantKey = courantIds.join(",");
@@ -183,6 +183,8 @@ function BudgetTable({ accountSel, setAccountSel }: { accountSel: CourantSelecti
   const results = useQueries({
     queries: years.map((yr) => ({
       queryKey: ["budget-full", yr, accountId, courantKey],
+      // The key holds the accounts: asked before they are known, each year loaded twice.
+      enabled: accountsFetched,
       queryFn: () =>
         unwrap(
           api.GET("/api/analytics/budget-full", {

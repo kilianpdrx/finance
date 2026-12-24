@@ -34,6 +34,26 @@ async function budgetProfile(api: Api, name: string) {
 }
 
 test.describe("Budget", () => {
+  test("chaque année n'est demandée qu'une fois à l'ouverture", async ({ page, api }) => {
+    const profile = await budgetProfile(api, "Budget chargement E2E");
+    try {
+      await useProfile(page, profile.id);
+      const asked: string[] = [];
+      page.on("request", (r) => {
+        const url = new URL(r.url());
+        if (url.pathname.endsWith("/analytics/budget-full")) asked.push(url.searchParams.get("year")!);
+      });
+      await page.goto("/budget");
+      await expectAppReady(page);
+      await expect(page.getByRole("row", { name: /Alimentation/ })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      expect(asked.length).toBeGreaterThan(1);
+      expect([...new Set(asked)].sort()).toEqual([...asked].sort());
+    } finally {
+      await api.deleteProfile(profile.id);
+    }
+  });
+
   test("cliquer un montant liste ses transactions à droite du tableau", async ({ page, api }) => {
     const profile = await budgetProfile(api, "Budget détail E2E");
     try {
