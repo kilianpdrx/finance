@@ -154,6 +154,8 @@ async def _positions(db_session, account_id: int) -> dict[str, Holding]:
 # ── Requests ────────────────────────────────────────────────────────────────
 
 def test_the_signature_is_krakens_documented_example():
+    # Not a real key: the public sample from Kraken's documentation.
+    # https://docs.kraken.com/api/docs/guides/spot-rest-auth
     secret = "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg=="
     nonce = "1616492376594"
     body = f"nonce={nonce}&ordertype=limit&pair=XBTUSD&price=37500&type=buy&volume=1.25"

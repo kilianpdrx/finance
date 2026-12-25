@@ -86,7 +86,7 @@ export function IbkrTab() {
             <Label>Identifiant de requête (Query ID)</Label>
             <div className="flex items-center gap-2">
               <Input
-                placeholder="ex. 1554219"
+                placeholder="ex. 1234567"
                 value={queryId}
                 onChange={(e) => setQueryId(e.target.value)}
               />
