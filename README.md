@@ -35,7 +35,7 @@ installé. Le détail est dans le `README.md` fourni.
 | **Analyses** | Dépenses par catégorie, tendances mensuelles avec moyenne mobile, flux de trésorerie |
 | **Budget** | Budget annuel par catégorie (un compte, ou tous convertis dans une seule devise), dépenses planifiées, comparaison prévu / réalisé ; plan mensuel par enveloppes (par compte) ou détaillé catégorie par catégorie, provision pour imprévus, évolution sur plusieurs mois |
 | **Comptes** | Courant, épargne, crédit, immobilier ; soldes manuels, patrimoine dans le temps, clôture (l'historique reste) ou suppression définitive |
-| **Investissements** | Portefeuille (actions, ETF, crypto), cours et dividendes automatiques, import de positions, synchro IBKR et Binance (clé en lecture seule) |
+| **Investissements** | Portefeuille (actions, ETF, crypto), cours et dividendes automatiques, import de positions, synchro IBKR et Kraken (clé qui ne fait que consulter les soldes) |
 | **Salaire & impôts** | Fiches de paie lues depuis leurs PDF (France, Zurich), vérifiées à côté du PDF avant d'être enregistrées : lignes par blocs avec sous-totaux contrôlés, ordre et types retenus par employeur, chaque fiche comparée à la précédente ; salaire retenu jusqu'à la fin du contrat ; évolution du brut au net, versements retrouvés à la banque, tableau personnalisable. Module à activer dans Paramètres → Général |
 | **Emprunts** | Amortissement, capital restant, intérêts, remboursements anticipés |
 | **Objectifs** | Objectifs d'épargne avec contributions manuelles ou compte lié |
@@ -104,8 +104,8 @@ depuis votre propre ordinateur.
 - Les autres sites ouverts dans votre navigateur restent dehors : l'interface et l'API
   refusent une écriture venue d'un autre site, et ne répondent qu'aux noms `localhost` et
   `127.0.0.1` (ce qui bloque le « DNS rebinding »). Voir `backend/request_guard.py`.
-- Le jeton IBKR et les clés Binance ne sont jamais renvoyés au navigateur ni écrits dans le journal. Une clé
-  Binance qui peut trader, transférer ou retirer est refusée : seule une clé en lecture seule est acceptée.
+- Le jeton IBKR et les clés Kraken ne sont jamais renvoyés au navigateur ni écrits dans le journal. Une clé
+  Kraken qui peut retirer des fonds est refusée ; créez-la avec la seule permission « Query Funds ».
 
 Quiconque peut atteindre un port publié a un accès complet en lecture et en écriture à tous
 les profils. Ne retirez donc pas le préfixe `127.0.0.1:`, ne publiez pas le port 8000, et ne

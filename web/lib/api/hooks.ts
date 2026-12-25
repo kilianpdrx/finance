@@ -47,14 +47,14 @@ export interface HoldingOut {
   isin: string | null;
   name: string;
   quantity: number;
-  /** Null = unknown (a coin synced from Binance before a PRU is typed): no gain. */
+  /** Null = unknown (a coin synced from Kraken before a PRU is typed): no gain. */
   cost_basis_cents: number | null;
   currency: string;
   asset_type: string;
   added_date: string | null;
   notes: string | null;
   price_locked: boolean;
-  /** "binance" = kept up to date by the Binance sync and priced from Binance. */
+  /** "kraken" = kept up to date by the Kraken sync and priced from Kraken. */
   sync_source: string | null;
   /** One unit, in cents — a fraction of a cent for a coin worth less. */
   current_price_cents: number | null;
@@ -823,7 +823,7 @@ export interface HistoryResponse {
   data: HistoryPoint[];
 }
 
-/** `source`: the holding's `sync_source` — a Binance coin's code is not a Yahoo symbol. */
+/** `source`: the holding's `sync_source` — a Kraken coin's code is not a Yahoo symbol. */
 export function useHoldingHistory(ticker: string | null, period: string = "1y", source: string | null = null) {
   return useQuery({
     queryKey: ["holding-history", ticker, period, source],
@@ -843,7 +843,7 @@ export interface BenchmarkInfo {
   key: string;
   ticker: string;
   name: string;
-  /** "index": a stock index (Yahoo); "crypto": Bitcoin or Ethereum (Binance). */
+  /** "index": a stock index (Yahoo); "crypto": Bitcoin or Ethereum (Kraken). */
   kind: "index" | "crypto";
 }
 export interface BenchmarkPoint {
@@ -1080,8 +1080,8 @@ export function useSettingMutation() {
   });
 }
 
-// ── Binance (read-only key) ─────────────────────────────────────────────────
-export interface BinanceStatus {
+// ── Kraken (key that can only query funds) ──────────────────────────────────────────────────────────────────────────────────
+export interface KrakenStatus {
   configured: boolean;
   has_key: boolean;
   has_secret: boolean;
@@ -1090,42 +1090,42 @@ export interface BinanceStatus {
   last_sync: string | null;
   last_status: string | null;
 }
-export type BinanceLine = components["schemas"]["BinanceLine"];
-export type BinanceSyncPreview = components["schemas"]["BinanceSyncPreview"];
-export type BinanceSyncResult = components["schemas"]["BinanceSyncResult"];
+export type KrakenLine = components["schemas"]["KrakenLine"];
+export type KrakenSyncPreview = components["schemas"]["KrakenSyncPreview"];
+export type KrakenSyncResult = components["schemas"]["KrakenSyncResult"];
 
-export function useBinanceStatus() {
+export function useKrakenStatus() {
   return useQuery({
-    queryKey: ["investments", "binance-status"],
+    queryKey: ["investments", "kraken-status"],
     queryFn: async () => {
-      const res = await fetch("/api/investments/binance/status");
-      if (!res.ok) throw new Error("Failed to fetch Binance status");
-      return res.json() as Promise<BinanceStatus>;
+      const res = await fetch("/api/investments/kraken/status");
+      if (!res.ok) throw new Error("Failed to fetch Kraken status");
+      return res.json() as Promise<KrakenStatus>;
     },
   });
 }
 
-/** The key works and can only read. */
-export function useBinanceTest() {
+/** The key works, reads the balances and cannot withdraw. */
+export function useKrakenTest() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => mutateJson("/api/investments/binance/test", "POST") as Promise<{ read_only: boolean }>,
+    mutationFn: () => mutateJson("/api/investments/kraken/test", "POST") as Promise<{ read_only: boolean }>,
     onSettled: () => invalidate("investments"),
   });
 }
 
 /** What a sync would change. Writes nothing. */
-export function useBinanceSyncPreview() {
+export function useKrakenSyncPreview() {
   return useMutation({
-    mutationFn: () => mutateJson("/api/investments/binance/sync-preview", "POST") as Promise<BinanceSyncPreview>,
+    mutationFn: () => mutateJson("/api/investments/kraken/sync-preview", "POST") as Promise<KrakenSyncPreview>,
   });
 }
 
-/** Reads Binance again and applies it (never the preview the browser holds). */
-export function useBinanceSync() {
+/** Reads Kraken again and applies it (never the preview the browser holds). */
+export function useKrakenSync() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: () => mutateJson("/api/investments/binance/sync", "POST") as Promise<BinanceSyncResult>,
+    mutationFn: () => mutateJson("/api/investments/kraken/sync", "POST") as Promise<KrakenSyncResult>,
     onSettled: () => invalidate("investments", "analytics"),
   });
 }

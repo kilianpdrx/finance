@@ -13,7 +13,7 @@ import { parseAmountToCents, formatCents } from "@/lib/format";
 import { costFromUnitText, unitCostText } from "@/lib/investments";
 import { isCashType } from "@/lib/asset-types";
 
-/** Edit a position: its name, its PRU and — unless Binance keeps it up to date —
+/** Edit a position: its name, its PRU and — unless Kraken keeps it up to date —
  *  its ticker / ISIN. Saving a ticker also overwrites the persistent ISIN→ticker
  *  lookup on the backend and re-fetches the live price. */
 export function EditHoldingDialog({
@@ -38,8 +38,8 @@ export function EditHoldingDialog({
   // Cash has no symbol, no ISIN and no quote to lock — the only thing to edit is
   // how much of it there is.
   const isCash = isCashType(holding?.asset_type);
-  // A coin synced from Binance: its code and its price are Binance's.
-  const fromBinance = holding?.sync_source === "binance";
+  // A coin synced from Kraken: its code and its price are Kraken's.
+  const fromKraken = holding?.sync_source === "kraken";
   const initialUnitCost = holding ? unitCostText(holding.cost_basis_cents, holding.quantity) : "";
   const cost = holding ? costFromUnitText(unitCost, holding.quantity) : null;
 
@@ -72,7 +72,7 @@ export function EditHoldingDialog({
         return;
       }
       const body: Record<string, unknown> = { name: name.trim() };
-      if (!fromBinance) {
+      if (!fromKraken) {
         body.ticker = holding.asset_type === "crypto" ? ticker.trim().toLowerCase() : ticker.trim().toUpperCase();
         body.isin = isin.trim() || null;
         body.price_locked = priceLocked;
@@ -92,7 +92,7 @@ export function EditHoldingDialog({
     }
   };
 
-  const invalid = isCash ? !cashAmount.trim() : (!fromBinance && !ticker.trim()) || !name.trim() || cost === undefined;
+  const invalid = isCash ? !cashAmount.trim() : (!fromKraken && !ticker.trim()) || !name.trim() || cost === undefined;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -101,11 +101,11 @@ export function EditHoldingDialog({
           <DialogTitle>{isCash ? "Modifier les liquidités" : "Modifier la position"}</DialogTitle>
           <DialogDescription>
             {isCash
-              ? fromBinance
-                ? "Les euros présents sur Binance : la synchronisation met ce montant à jour."
+              ? fromKraken
+                ? "Les liquidités présentes sur Kraken : la synchronisation met ce montant à jour."
                 : "Le montant non investi présent sur ce compte. Il compte dans le patrimoine mais n'est pas coté."
-              : fromBinance
-                ? "Synchronisée depuis Binance : la quantité et le cours viennent de Binance. Indiquez ce que vous avez payé pour voir le gain."
+              : fromKraken
+                ? "Synchronisée depuis Kraken : la quantité et le cours viennent de Kraken. Indiquez ce que vous avez payé pour voir le gain."
                 : "Corrigez le symbole Yahoo ou l'ISIN si le cours affiché est erroné. La correction est mémorisée et réutilisée lors des prochains imports."}
           </DialogDescription>
         </DialogHeader>
@@ -125,9 +125,9 @@ export function EditHoldingDialog({
             <Label>Nom</Label>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </div>
-          {fromBinance ? (
+          {fromKraken ? (
             <div className="space-y-1">
-              <Label>Code Binance</Label>
+              <Label>Code Kraken</Label>
               <Input value={holding?.ticker ?? ""} disabled />
             </div>
           ) : (
@@ -160,14 +160,14 @@ export function EditHoldingDialog({
                 : cost == null
                   ? "Laissé vide, le prix de revient est inconnu : la position n'a pas de gain."
                   : `Coût total : ${formatCents(cost, holding?.currency ?? "EUR", { decimals: 2 })} pour ${holding?.quantity.toLocaleString("fr-FR", { maximumFractionDigits: 8 })}.`}
-              {fromBinance && " La synchronisation garde ce PRU quand la quantité change : après un achat, mettez-le à jour."}
-              {!fromBinance && ibkr?.account_id != null && holding?.account_id === ibkr.account_id
+              {fromKraken && " La synchronisation garde ce PRU quand la quantité change : après un achat, mettez-le à jour."}
+              {!fromKraken && ibkr?.account_id != null && holding?.account_id === ibkr.account_id
                 && " IBKR le remplace à chaque synchronisation."}
             </p>
           </div>
 
           {/* Price lock — exclude from yfinance refresh, set a manual price */}
-          {!fromBinance && (
+          {!fromKraken && (
           <div className="space-y-3 rounded-lg border border-border p-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-start gap-2">

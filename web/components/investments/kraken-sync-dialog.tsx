@@ -4,11 +4,11 @@ import { useEffect } from "react";
 import { AlertTriangle, DownloadCloud, FileCheck, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useBinanceSync, useBinanceSyncPreview, type BinanceLine, type BinanceSyncPreview } from "@/lib/api/hooks";
+import { useKrakenSync, useKrakenSyncPreview, type KrakenLine, type KrakenSyncPreview } from "@/lib/api/hooks";
 import { formatCents, formatUnitPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const STATUS: Record<BinanceLine["status"], { label: string; className: string }> = {
+const STATUS: Record<KrakenLine["status"], { label: string; className: string }> = {
   new: { label: "nouvelle", className: "bg-positive/10 text-positive" },
   updated: { label: "mise à jour", className: "bg-brand/10 text-brand" },
   unchanged: { label: "inchangée", className: "bg-muted text-muted-foreground" },
@@ -17,18 +17,18 @@ const STATUS: Record<BinanceLine["status"], { label: string; className: string }
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 8 });
 
-/** What the preview says beyond the table: nothing Binance holds is left out
+/** What the preview says beyond the table: nothing Kraken holds is left out
  *  without being named. */
-function Notes({ preview }: { preview: BinanceSyncPreview }) {
+function Notes({ preview }: { preview: KrakenSyncPreview }) {
   const review = preview.lines.filter((l) => l.review_cost).map((l) => l.asset);
   const notes: string[] = [];
   if (review.length) notes.push(`Quantité en hausse pour ${review.join(", ")} : si vous avez acheté, mettez à jour le PRU.`);
   if (preview.small_count) {
     notes.push(`${preview.small_count} solde${preview.small_count > 1 ? "s" : ""} de moins de 1 € non repris (${formatCents(preview.small_cents, "EUR", { decimals: 2 })} en tout).`);
   }
-  if (preview.unpriced.length) notes.push(`Sans cours en euros sur Binance, non repris : ${preview.unpriced.join(", ")}.`);
-  for (const w of preview.unread_wallets) {
-    notes.push(`Portefeuille « ${w.name} » non lu (environ ${formatCents(w.value_cents, "EUR")}) : la synchronisation lit Spot, Funding et Earn.`);
+  if (preview.unpriced.length) notes.push(`Sans cours en euros sur Kraken, non repris : ${preview.unpriced.join(", ")}.`);
+  if (preview.unread.length) {
+    notes.push(`Non repris (actions tokenisées ou soldes d'un type inconnu) : ${preview.unread.join(", ")}.`);
   }
   if (!notes.length) return null;
   return (
@@ -38,11 +38,11 @@ function Notes({ preview }: { preview: BinanceSyncPreview }) {
   );
 }
 
-export function BinanceSyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const preview = useBinanceSyncPreview();
-  const sync = useBinanceSync();
+export function KrakenSyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const preview = useKrakenSyncPreview();
+  const sync = useKrakenSync();
 
-  // Read Binance when the dialog opens; nothing is written before Confirmer.
+  // Read Kraken when the dialog opens; nothing is written before Confirmer.
   useEffect(() => {
     if (!open) return;
     preview.reset();
@@ -60,17 +60,17 @@ export function BinanceSyncDialog({ open, onOpenChange }: { open: boolean; onOpe
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <DownloadCloud className="size-4" /> Synchroniser depuis Binance
+            <DownloadCloud className="size-4" /> Synchroniser depuis Kraken
           </DialogTitle>
           <DialogDescription>
-            Les quantités viennent de Binance ; les prix de revient que vous avez saisis sont gardés.
+            Les quantités viennent de Kraken ; les prix de revient que vous avez saisis sont gardés.
           </DialogDescription>
         </DialogHeader>
 
         {preview.isPending && (
           <div className="flex flex-col items-center justify-center gap-3 py-12">
             <Loader2 className="size-8 animate-spin text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Lecture des soldes Binance…</p>
+            <p className="text-sm text-muted-foreground">Lecture des soldes Kraken…</p>
           </div>
         )}
 
@@ -78,7 +78,7 @@ export function BinanceSyncDialog({ open, onOpenChange }: { open: boolean; onOpe
           <div className="flex flex-col items-center gap-4 py-10">
             <AlertTriangle className="size-10 text-warning" />
             <p className="max-w-md text-center text-sm text-muted-foreground">
-              {(preview.error ?? sync.error)?.message ?? "Échec de la synchronisation Binance"}
+              {(preview.error ?? sync.error)?.message ?? "Échec de la synchronisation Kraken"}
             </p>
             <Button onClick={() => onOpenChange(false)}>Fermer</Button>
           </div>
@@ -87,7 +87,7 @@ export function BinanceSyncDialog({ open, onOpenChange }: { open: boolean; onOpe
         {data && !result && !sync.isError && (
           <div className="space-y-4">
             {data.lines.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">Aucun solde à reprendre sur ce compte Binance.</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">Aucun solde à reprendre sur ce compte Kraken.</p>
             ) : (
               <div className="max-h-[50vh] overflow-auto">
                 <table className="w-full text-sm">
@@ -154,7 +154,7 @@ export function BinanceSyncDialog({ open, onOpenChange }: { open: boolean; onOpe
             </p>
             {result.created > 0 && (
               <p className="max-w-md text-center text-xs text-muted-foreground">
-                Binance ne donne pas les prix d&apos;achat : indiquez le PRU de chaque position (crayon) pour voir son gain.
+                Kraken ne donne pas les prix d&apos;achat : indiquez le PRU de chaque position (crayon) pour voir son gain.
               </p>
             )}
             <Button onClick={() => onOpenChange(false)}>Fermer</Button>

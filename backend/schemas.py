@@ -884,9 +884,9 @@ class HoldingsImportConfirmResponse(BaseModel):
     skipped: int
 
 
-# ── Binance sync ─────────────────────────────────────────────────────────────
+# ── Kraken sync ──────────────────────────────────────────────────────────────
 
-class BinanceLine(BaseModel):
+class KrakenLine(BaseModel):
     asset: str
     name: str
     is_cash: bool
@@ -898,22 +898,17 @@ class BinanceLine(BaseModel):
     review_cost: bool                       # bought more since the PRU was typed
 
 
-class BinanceWallet(BaseModel):
-    name: str
-    value_cents: int
-
-
-class BinanceSyncPreview(BaseModel):
+class KrakenSyncPreview(BaseModel):
     account_id: int
-    lines: List[BinanceLine]
+    lines: List[KrakenLine]
     total_cents: int
     small_count: int        # coins worth less than 1 €, not made positions
     small_cents: int
-    unpriced: List[str]     # coins Binance gives no euro price for
-    unread_wallets: List[BinanceWallet]
+    unpriced: List[str]     # coins Kraken gives no euro price for
+    unread: List[str]       # assets held that the sync does not take (tokenized stocks…)
 
 
-class BinanceSyncResult(BinanceSyncPreview):
+class KrakenSyncResult(KrakenSyncPreview):
     created: int
     updated: int
     removed: int

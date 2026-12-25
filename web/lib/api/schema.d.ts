@@ -1319,7 +1319,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/investments/binance/status": {
+    "/api/investments/kraken/status": {
         parameters: {
             query?: never;
             header?: never;
@@ -1327,10 +1327,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Binance Status
+         * Kraken Status
          * @description Drives the Paramètres tab and the sync button. Never the key or the secret.
          */
-        get: operations["binance_status_api_investments_binance_status_get"];
+        get: operations["kraken_status_api_investments_kraken_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1339,7 +1339,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/investments/binance/test": {
+    "/api/investments/kraken/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -1349,17 +1349,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Binance Test
-         * @description The key works and can only read.
+         * Kraken Test
+         * @description The key works, reads the balances and cannot withdraw.
          */
-        post: operations["binance_test_api_investments_binance_test_post"];
+        post: operations["kraken_test_api_investments_kraken_test_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/investments/binance/sync-preview": {
+    "/api/investments/kraken/sync-preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -1369,17 +1369,17 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Binance Sync Preview
-         * @description What a sync would change, read from Binance. Writes nothing.
+         * Kraken Sync Preview
+         * @description What a sync would change, read from Kraken. Writes nothing.
          */
-        post: operations["binance_sync_preview_api_investments_binance_sync_preview_post"];
+        post: operations["kraken_sync_preview_api_investments_kraken_sync_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/investments/binance/sync": {
+    "/api/investments/kraken/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -1389,11 +1389,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Binance Sync Now
-         * @description Read Binance again and apply it — the browser's preview is never what is
+         * Kraken Sync Now
+         * @description Read Kraken again and apply it — the browser's preview is never what is
          *     written. Same path as the launch sync.
          */
-        post: operations["binance_sync_now_api_investments_binance_sync_post"];
+        post: operations["kraken_sync_now_api_investments_kraken_sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2644,77 +2644,6 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /** BinanceLine */
-        BinanceLine: {
-            /** Asset */
-            asset: string;
-            /** Name */
-            name: string;
-            /** Is Cash */
-            is_cash: boolean;
-            /** Quantity */
-            quantity: number;
-            /** Previous Quantity */
-            previous_quantity?: number | null;
-            /** Price Cents */
-            price_cents?: number | null;
-            /** Value Cents */
-            value_cents?: number | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "new" | "updated" | "unchanged" | "removed";
-            /** Review Cost */
-            review_cost: boolean;
-        };
-        /** BinanceSyncPreview */
-        BinanceSyncPreview: {
-            /** Account Id */
-            account_id: number;
-            /** Lines */
-            lines: components["schemas"]["BinanceLine"][];
-            /** Total Cents */
-            total_cents: number;
-            /** Small Count */
-            small_count: number;
-            /** Small Cents */
-            small_cents: number;
-            /** Unpriced */
-            unpriced: string[];
-            /** Unread Wallets */
-            unread_wallets: components["schemas"]["BinanceWallet"][];
-        };
-        /** BinanceSyncResult */
-        BinanceSyncResult: {
-            /** Account Id */
-            account_id: number;
-            /** Lines */
-            lines: components["schemas"]["BinanceLine"][];
-            /** Total Cents */
-            total_cents: number;
-            /** Small Count */
-            small_count: number;
-            /** Small Cents */
-            small_cents: number;
-            /** Unpriced */
-            unpriced: string[];
-            /** Unread Wallets */
-            unread_wallets: components["schemas"]["BinanceWallet"][];
-            /** Created */
-            created: number;
-            /** Updated */
-            updated: number;
-            /** Removed */
-            removed: number;
-        };
-        /** BinanceWallet */
-        BinanceWallet: {
-            /** Name */
-            name: string;
-            /** Value Cents */
-            value_cents: number;
-        };
         /** Body_confirm_api_upload_confirm_post */
         Body_confirm_api_upload_confirm_post: {
             /** File */
@@ -3645,6 +3574,70 @@ export interface components {
             categorized: number;
             /** Edited */
             edited: number;
+        };
+        /** KrakenLine */
+        KrakenLine: {
+            /** Asset */
+            asset: string;
+            /** Name */
+            name: string;
+            /** Is Cash */
+            is_cash: boolean;
+            /** Quantity */
+            quantity: number;
+            /** Previous Quantity */
+            previous_quantity?: number | null;
+            /** Price Cents */
+            price_cents?: number | null;
+            /** Value Cents */
+            value_cents?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "updated" | "unchanged" | "removed";
+            /** Review Cost */
+            review_cost: boolean;
+        };
+        /** KrakenSyncPreview */
+        KrakenSyncPreview: {
+            /** Account Id */
+            account_id: number;
+            /** Lines */
+            lines: components["schemas"]["KrakenLine"][];
+            /** Total Cents */
+            total_cents: number;
+            /** Small Count */
+            small_count: number;
+            /** Small Cents */
+            small_cents: number;
+            /** Unpriced */
+            unpriced: string[];
+            /** Unread */
+            unread: string[];
+        };
+        /** KrakenSyncResult */
+        KrakenSyncResult: {
+            /** Account Id */
+            account_id: number;
+            /** Lines */
+            lines: components["schemas"]["KrakenLine"][];
+            /** Total Cents */
+            total_cents: number;
+            /** Small Count */
+            small_count: number;
+            /** Small Cents */
+            small_cents: number;
+            /** Unpriced */
+            unpriced: string[];
+            /** Unread */
+            unread: string[];
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+            /** Removed */
+            removed: number;
         };
         /** LoanDetailsCreate */
         LoanDetailsCreate: {
@@ -7089,7 +7082,7 @@ export interface operations {
             query?: {
                 period?: string;
                 asset_type?: string;
-                /** @description « binance » pour une position synchronisée depuis Binance */
+                /** @description « kraken » pour une position synchronisée depuis Kraken */
                 source?: string | null;
             };
             header?: never;
@@ -7381,7 +7374,7 @@ export interface operations {
             };
         };
     };
-    binance_status_api_investments_binance_status_get: {
+    kraken_status_api_investments_kraken_status_get: {
         parameters: {
             query?: never;
             header?: {
@@ -7413,7 +7406,7 @@ export interface operations {
             };
         };
     };
-    binance_test_api_investments_binance_test_post: {
+    kraken_test_api_investments_kraken_test_post: {
         parameters: {
             query?: never;
             header?: {
@@ -7445,7 +7438,7 @@ export interface operations {
             };
         };
     };
-    binance_sync_preview_api_investments_binance_sync_preview_post: {
+    kraken_sync_preview_api_investments_kraken_sync_preview_post: {
         parameters: {
             query?: never;
             header?: {
@@ -7463,7 +7456,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BinanceSyncPreview"];
+                    "application/json": components["schemas"]["KrakenSyncPreview"];
                 };
             };
             /** @description Validation Error */
@@ -7477,7 +7470,7 @@ export interface operations {
             };
         };
     };
-    binance_sync_now_api_investments_binance_sync_post: {
+    kraken_sync_now_api_investments_kraken_sync_post: {
         parameters: {
             query?: never;
             header?: {
@@ -7495,7 +7488,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BinanceSyncResult"];
+                    "application/json": components["schemas"]["KrakenSyncResult"];
                 };
             };
             /** @description Validation Error */

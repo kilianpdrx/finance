@@ -10,7 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Holding, PriceCache, DividendCache
-from services import binance, price_history
+from services import kraken, price_history
 
 _history_cache: TTLCache = TTLCache(maxsize=200, ttl=3600)
 
@@ -418,50 +418,50 @@ async def _fetch_crypto_prices(ids: list[str]) -> dict[str, tuple[float, str]]:
         return {}
 
 
-async def _fetch_binance_prices(coins: list[str]) -> dict[str, float]:
-    """Euro price of each coin synced from Binance (services/binance.py)."""
+async def _fetch_kraken_prices(coins: list[str]) -> dict[str, float]:
+    """Euro price of each coin synced from Kraken (services/kraken.py)."""
     if not coins:
         return {}
-    if _backoff.blocked("binance"):
-        logger.info("Skipping binance call — backing off after repeated failures")
+    if _backoff.blocked("kraken"):
+        logger.info("Skipping kraken call — backing off after repeated failures")
         return {}
     try:
-        prices = await binance.eur_prices(coins)
-    except binance.BinanceError as e:
-        logger.warning("Binance prices failed: %s", e)
-        _backoff.record_failure("binance")
+        prices = await kraken.eur_prices(coins)
+    except kraken.KrakenError as e:
+        logger.warning("Kraken prices failed: %s", e)
+        _backoff.record_failure("kraken")
         return {}
-    _backoff.record_success("binance")
+    _backoff.record_success("kraken")
     return prices
 
 
 def price_key(h: Holding) -> str:
-    """The price-cache row a holding reads: a Binance coin's own key (never the
+    """The price-cache row a holding reads: a Kraken coin's own key (never the
     bare code — Yahoo's "BTC" is an ETF), a CoinGecko id in lower case, a Yahoo
     symbol in upper case."""
-    if h.sync_source == binance.BINANCE:
-        return binance.price_key_for(h.ticker)
+    if h.sync_source == kraken.KRAKEN:
+        return kraken.price_key_for(h.ticker)
     return h.ticker.lower() if h.asset_type == "crypto" else h.ticker.upper()
 
 
 async def history_for(h: Holding, period: str = "1y") -> list[dict]:
     """A holding's closes ([{date, close}] in its own currency), from the
     provider that prices it."""
-    if h.sync_source == binance.BINANCE:
-        return await binance_history(h.ticker, period)
+    if h.sync_source == kraken.KRAKEN:
+        return await kraken_history(h.ticker, period)
     return await fetch_historical_prices(h.ticker, period)
 
 
-async def binance_history(coin: str, period: str = "1y") -> list[dict]:
-    if _backoff.blocked("binance"):
+async def kraken_history(coin: str, period: str = "1y") -> list[dict]:
+    if _backoff.blocked("kraken"):
         return []
     try:
-        series = await binance.eur_history(coin, period)
-    except binance.BinanceError as e:
-        logger.warning("Binance history failed for %s: %s", coin, e)
-        _backoff.record_failure("binance")
+        series = await kraken.eur_history(coin, period)
+    except kraken.KrakenError as e:
+        logger.warning("Kraken history failed for %s: %s", coin, e)
+        _backoff.record_failure("kraken")
         return []
-    _backoff.record_success("binance")
+    _backoff.record_success("kraken")
     return series
 
 
@@ -681,12 +681,12 @@ async def refresh_all_prices(db: AsyncSession, force: bool = False) -> int:
 
     stock_tickers = []
     crypto_ids = []
-    binance_coins = []
+    kraken_coins = []
     for h in holdings:
         if h.price_locked:
             continue  # excluded from auto-refresh — keeps its manual/ref price
-        if h.sync_source == binance.BINANCE:
-            binance_coins.append(h.ticker.upper())
+        if h.sync_source == kraken.KRAKEN:
+            kraken_coins.append(h.ticker.upper())
         elif h.asset_type == "crypto":
             crypto_ids.append(h.ticker.lower())
         else:
@@ -694,7 +694,7 @@ async def refresh_all_prices(db: AsyncSession, force: bool = False) -> int:
 
     stock_tickers = list(set(stock_tickers))
     crypto_ids = list(set(crypto_ids))
-    binance_coins = list(set(binance_coins))
+    kraken_coins = list(set(kraken_coins))
 
     # Skip tickers whose cached price is still fresh. The scheduler fires every
     # 15 min and the user can also refresh by hand; without this every trigger
@@ -711,18 +711,18 @@ async def refresh_all_prices(db: AsyncSession, force: bool = False) -> int:
             if last >= cutoff:
                 fresh.add(tkr)
         skipped = (len([t for t in stock_tickers if t in fresh]) + len([c for c in crypto_ids if c in fresh])
-                   + len([c for c in binance_coins if binance.price_key_for(c) in fresh]))
+                   + len([c for c in kraken_coins if kraken.price_key_for(c) in fresh]))
         stock_tickers = [t for t in stock_tickers if t not in fresh]
         crypto_ids = [c for c in crypto_ids if c not in fresh]
-        binance_coins = [c for c in binance_coins if binance.price_key_for(c) not in fresh]
+        kraken_coins = [c for c in kraken_coins if kraken.price_key_for(c) not in fresh]
         if skipped:
             logger.info("Price refresh: %d ticker(s) still fresh, skipped", skipped)
-        if not stock_tickers and not crypto_ids and not binance_coins:
+        if not stock_tickers and not crypto_ids and not kraken_coins:
             return 0
 
     stock_prices = await _fetch_stock_prices(stock_tickers)
     crypto_prices = await _fetch_crypto_prices(crypto_ids)
-    binance_prices = await _fetch_binance_prices(binance_coins)
+    kraken_prices = await _fetch_kraken_prices(kraken_coins)
 
     now = datetime.utcnow()
     count = 0
@@ -743,8 +743,8 @@ async def refresh_all_prices(db: AsyncSession, force: bool = False) -> int:
         ), {"ticker": coin_id, "price_cents": price_cents, "currency": currency, "fetched_at": now})
         count += 1
 
-    await binance.store_prices(db, binance_prices)
-    count += len(binance_prices)
+    await kraken.store_prices(db, kraken_prices)
+    count += len(kraken_prices)
 
     # Guard: a holding with a broker reference keeps the broker price whenever the
     # live quote is missing, in the wrong currency, or deviates so far from the
@@ -842,8 +842,8 @@ async def refresh_all_prices(db: AsyncSession, force: bool = False) -> int:
         logger.info("Cached dividend data for %d ticker(s), %d history entries.", div_count, hist_count)
 
     await db.commit()
-    logger.info("Refreshed %d prices (%d stocks, %d crypto, %d Binance)",
-                count, len(stock_prices), len(crypto_prices), len(binance_prices))
+    logger.info("Refreshed %d prices (%d stocks, %d crypto, %d Kraken)",
+                count, len(stock_prices), len(crypto_prices), len(kraken_prices))
     return count
 
 

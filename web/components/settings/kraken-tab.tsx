@@ -11,8 +11,8 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   useSettingMutation,
-  useBinanceStatus,
-  useBinanceTest,
+  useKrakenStatus,
+  useKrakenTest,
   useInvestmentAccounts,
 } from "@/lib/api/hooks";
 
@@ -48,11 +48,11 @@ function SecretField({ id, label, stored, placeholder, onSave, saving }: {
   );
 }
 
-export function BinanceTab() {
-  const { data: status } = useBinanceStatus();
+export function KrakenTab() {
+  const { data: status } = useKrakenStatus();
   const { data: accounts = [] } = useInvestmentAccounts();
   const mutation = useSettingMutation();
-  const test = useBinanceTest();
+  const test = useKrakenTest();
   const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
 
   const save = (key: string, value: string, msg: string) =>
@@ -60,7 +60,7 @@ export function BinanceTab() {
 
   const handleTest = () => {
     test.mutate(undefined, {
-      onSuccess: () => setVerdict({ ok: true, text: "Connexion réussie : la clé est en lecture seule." }),
+      onSuccess: () => setVerdict({ ok: true, text: "Connexion réussie : la clé lit vos soldes et ne peut pas retirer de fonds." }),
       onError: (e) => setVerdict({ ok: false, text: e instanceof Error ? e.message : "Échec de la connexion" }),
     });
   };
@@ -70,40 +70,40 @@ export function BinanceTab() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <PlugZap className="size-4" /> Connexion Binance (lecture seule)
+            <PlugZap className="size-4" /> Connexion Kraken (consultation des soldes)
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Lit vos soldes Binance (portefeuilles Spot, Funding et Earn) et les tient à jour comme positions du compte
-            choisi, au cours de Binance en euros. Binance ne communique pas vos prix d&apos;achat : indiquez le PRU de
-            chaque position pour voir son gain.
+            Lit vos soldes Kraken (staking et Earn compris) et les tient à jour comme positions du compte choisi, au
+            cours de Kraken en euros. Kraken ne communique pas vos prix d&apos;achat : indiquez le PRU de chaque
+            position pour voir son gain.
           </p>
 
           <ol className="max-w-2xl list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-            <li>Dans Binance : Compte → Gestion des API → Créer une API → « Générée par le système ».</li>
+            <li>Dans Kraken : Paramètres → API → Créer une clé API.</li>
             <li>
-              Ne laissez cochée que <span className="font-medium text-foreground">« Enable Reading »</span>. Une clé qui
-              peut trader, transférer ou retirer est refusée : elle serait enregistrée dans la base et dans chaque
-              sauvegarde.
+              Ne cochez que <span className="font-medium text-foreground">« Query Funds »</span> (consulter les fonds).
+              La clé est enregistrée dans la base et dans chaque sauvegarde : une clé qui peut retirer des fonds est
+              refusée. Kraken ne permet pas de vérifier les autres droits — ne cochez donc ni le trading ni les dépôts.
             </li>
-            <li>Collez ci-dessous la clé API et la clé secrète (Binance n&apos;affiche la clé secrète qu&apos;une fois).</li>
+            <li>Collez ci-dessous la clé API et la clé privée (Kraken n&apos;affiche la clé privée qu&apos;une fois).</li>
           </ol>
 
           <SecretField
-            id="binance-key" label="Clé API" stored={!!status?.has_key} placeholder="Collez la clé API"
-            saving={mutation.isPending} onSave={(v) => save("binance_api_key", v, "Clé API enregistrée")}
+            id="kraken-key" label="Clé API" stored={!!status?.has_key} placeholder="Collez la clé API"
+            saving={mutation.isPending} onSave={(v) => save("kraken_api_key", v, "Clé API enregistrée")}
           />
           <SecretField
-            id="binance-secret" label="Clé secrète" stored={!!status?.has_secret} placeholder="Collez la clé secrète"
-            saving={mutation.isPending} onSave={(v) => save("binance_api_secret", v, "Clé secrète enregistrée")}
+            id="kraken-secret" label="Clé privée" stored={!!status?.has_secret} placeholder="Collez la clé privée"
+            saving={mutation.isPending} onSave={(v) => save("kraken_api_secret", v, "Clé privée enregistrée")}
           />
 
           <div className="max-w-md space-y-1">
             <Label>Compte d&apos;investissement qui reçoit les positions</Label>
             <Select
               value={status?.account_id != null ? String(status.account_id) : undefined}
-              onValueChange={(v) => save("binance_account_id", v, "Compte mis à jour")}
+              onValueChange={(v) => save("kraken_account_id", v, "Compte mis à jour")}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Choisir un compte…" />
@@ -117,7 +117,7 @@ export function BinanceTab() {
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Une position par crypto ; les euros présents sur Binance deviennent des liquidités. Une fois synchronisé, le
+              Une position par crypto ; les euros (ou dollars…) présents sur Kraken deviennent des liquidités. Une fois synchronisé, le
               compte est valorisé par ses positions, plus par ses relevés manuels.
             </p>
           </div>
@@ -129,7 +129,7 @@ export function BinanceTab() {
             </div>
             <Switch
               checked={!!status?.auto_sync}
-              onCheckedChange={(v) => save("binance_auto_sync", v ? "true" : "false", v ? "Synchronisation au démarrage activée" : "Synchronisation au démarrage désactivée")}
+              onCheckedChange={(v) => save("kraken_auto_sync", v ? "true" : "false", v ? "Synchronisation au démarrage activée" : "Synchronisation au démarrage désactivée")}
             />
           </div>
 

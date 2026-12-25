@@ -14,7 +14,7 @@ from sqlalchemy import create_engine, inspect, text
 import database
 from models import Base
 
-HEAD = "022_profile_pin"
+HEAD = "023_binance_to_kraken"
 
 
 @pytest.fixture
@@ -456,3 +456,53 @@ def test_profile_pin_columns_are_added_to_an_existing_database(temp_db):
         eng.dispose()
     assert {"pin_hash", "pin_failed_attempts", "pin_locked_until"} <= cols
     assert (row.id, row.name, row.pin_hash, row.pin_failed_attempts) == (1, "P", None, None)
+
+
+def test_binance_positions_become_kraken_and_the_binance_key_leaves(temp_db):
+    """An install on 022 may hold Binance positions and a Binance key: upgrading
+    hands the positions (and their cost) to Kraken, keeps the account they were
+    in as Kraken's, and deletes every other Binance setting and price."""
+    eng = create_engine(f"sqlite:///{temp_db}")
+    Base.metadata.create_all(eng)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO profiles (id, name, color, is_default) VALUES (1, 'P', '#000', 1)"))
+        c.execute(text("INSERT INTO profiles (id, name, color, is_default) VALUES (2, 'Q', '#000', 0)"))
+        c.execute(text("INSERT INTO accounts (id, profile_id, name, bank_name, account_type, currency, color, is_active)"
+                       " VALUES (1, 1, 'A', 'B', 'investissement', 'EUR', '#000', 1)"))
+        c.execute(text("INSERT INTO holdings (profile_id, account_id, ticker, name, quantity, cost_basis_cents,"
+                       " currency, asset_type, price_locked, sync_source) VALUES"
+                       " (1, 1, 'BTC', 'Bitcoin', 0.1, 400000, 'EUR', 'crypto', 0, 'binance'),"
+                       " (1, 1, 'CW8.PA', 'MSCI World', 3, 150000, 'EUR', 'etf', 0, NULL)"))
+        for pid, key, value in ((1, "binance_api_key", "k"), (1, "binance_api_secret", "s"),
+                                (1, "binance_account_id", "1"), (1, "binance_auto_sync", "true"),
+                                (2, "binance_account_id", "9"), (2, "kraken_account_id", "7"),
+                                (1, "binancexyz", "kept")):
+            c.execute(text("INSERT INTO settings (profile_id, key, value) VALUES (:p, :k, :v)"),
+                      {"p": pid, "k": key, "v": value})
+        c.execute(text("INSERT INTO price_cache (ticker, price_cents, currency, fetched_at, source) VALUES"
+                       " ('BINANCE:BTC', 6000000, 'EUR', '2026-12-01', 'live'),"
+                       " ('CW8.PA', 50000, 'EUR', '2026-12-01', 'live')"))
+    eng.dispose()
+    database._sync_schema_blocking()  # stamps head (no alembic_version yet)
+    eng = create_engine(f"sqlite:///{temp_db}")
+    with eng.begin() as c:
+        c.execute(text("UPDATE alembic_version SET version_num='022_profile_pin'"))
+    eng.dispose()
+
+    database._sync_schema_blocking()  # upgrade path: runs 023
+    database._sync_schema_blocking()  # and again: idempotent
+
+    assert _version(temp_db) == HEAD
+    eng = create_engine(f"sqlite:///{temp_db}")
+    try:
+        with eng.connect() as c:
+            holdings = dict(c.execute(text("SELECT ticker, sync_source FROM holdings")).all())
+            cost = c.execute(text("SELECT cost_basis_cents FROM holdings WHERE ticker = 'BTC'")).scalar()
+            settings = set(c.execute(text("SELECT profile_id, key, value FROM settings")).all())
+            prices = {r[0] for r in c.execute(text("SELECT ticker FROM price_cache")).all()}
+    finally:
+        eng.dispose()
+    assert holdings == {"BTC": "kraken", "CW8.PA": None} and cost == 400000
+    # Profile 2 already chose its Kraken account: not overwritten.
+    assert settings == {(1, "kraken_account_id", "1"), (2, "kraken_account_id", "7"), (1, "binancexyz", "kept")}
+    assert prices == {"CW8.PA"}
