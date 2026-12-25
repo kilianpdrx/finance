@@ -60,9 +60,9 @@ export function HoldingsTable({ holdings }: { holdings: HoldingOut[]; currency: 
                   <td className="py-2 font-mono text-xs font-semibold">
                     <span className="inline-flex items-center gap-1.5">
                       {h.ticker.toUpperCase()}
-                      {h.sync_source === "binance" && (
-                        <span title="Synchronisée depuis Binance" className="rounded bg-muted px-1 py-px font-sans text-[9px] font-medium text-muted-foreground">
-                          Binance
+                      {h.sync_source === "kraken" && (
+                        <span title="Synchronisée depuis Kraken" className="rounded bg-muted px-1 py-px font-sans text-[9px] font-medium text-muted-foreground">
+                          Kraken
                         </span>
                       )}
                       {!isCash && h.price_locked && (

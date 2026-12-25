@@ -10,13 +10,13 @@ from models import Account, AccountType, AccountBalanceSnapshot, Holding, PriceC
 from schemas import (
     HoldingCreate, HoldingUpdate, HoldingsImportPreviewResponse, ParsedHoldingPreview,
     HoldingsImportConfirmRequest, HoldingsImportConfirmResponse,
-    BinanceSyncPreview, BinanceSyncResult,
+    KrakenSyncPreview, KrakenSyncResult,
 )
-from services import binance
+from services import kraken
 from services.market_data import (
     refresh_all_prices, get_cached_dividend, fetch_historical_prices, resolve_yahoo_symbol,
     store_isin_ticker, reverse_lookup_isin, fetch_isin_for_ticker, _fetch_stock_prices,
-    price_key, history_for, binance_history,
+    price_key, history_for, kraken_history,
 )
 from services.holdings_csv_parser import (
     detect_holdings_format, parse_ibkr_holdings, parse_bourso_holdings,
@@ -78,7 +78,7 @@ def _cash_value_cents(h: Holding) -> int:
 
 def _gain(value_cents: int, cost_cents: Optional[int]) -> tuple[Optional[int], Optional[float]]:
     """(gain, gain %) of a position. None when its cost is unknown (a coin
-    synced from Binance before the user typed a PRU): a cost of 0 would show
+    synced from Kraken before the user typed a PRU): a cost of 0 would show
     the whole value as gain."""
     if cost_cents is None:
         return None, None
@@ -356,8 +356,8 @@ async def update_holding(holding_id: int, body: HoldingUpdate, db: AsyncSession 
 
     old_ticker = h.ticker
     updates = body.model_dump(exclude_unset=True)
-    if h.sync_source == binance.BINANCE and "ticker" in updates and (updates["ticker"] or "").upper() != h.ticker.upper():
-        raise HTTPException(400, "Le code d'une position Binance vient de Binance : il ne se modifie pas.")
+    if h.sync_source == kraken.KRAKEN and "ticker" in updates and (updates["ticker"] or "").upper() != h.ticker.upper():
+        raise HTTPException(400, "Le code d'une position Kraken vient de Kraken : il ne se modifie pas.")
     for field, val in updates.items():
         setattr(h, field, val)
 
@@ -472,16 +472,16 @@ async def holding_history(
     ticker: str,
     period: str = Query("1y"),
     asset_type: str = Query("stock"),
-    source: Optional[str] = Query(None, description="« binance » pour une position synchronisée depuis Binance"),
+    source: Optional[str] = Query(None, description="« kraken » pour une position synchronisée depuis Kraken"),
 ):
     # This endpoint takes an arbitrary ticker from the client, so it needs its own
     # guard: `CASH.*` is not a symbol any provider knows, and asking would spend a
     # request to earn a 404.
     if ticker.upper().startswith("CASH."):
         return {"ticker": ticker, "period": period, "data": []}
-    # A Binance coin's code is not a Yahoo symbol ("BTC" there is an ETF).
-    if source == binance.BINANCE:
-        data = await binance_history(ticker, period)
+    # A Kraken coin's code is not a Yahoo symbol ("BTC" there is an ETF).
+    if source == kraken.KRAKEN:
+        data = await kraken_history(ticker, period)
     else:
         data = await fetch_historical_prices(ticker, period)
     return {"ticker": ticker, "period": period, "data": data}
@@ -491,8 +491,8 @@ async def holding_history(
 
 # `kind` says which accounts a reference fits: stock indices for a broker
 # account, Bitcoin and Ethereum for a crypto account (the interface offers one
-# kind or the other). Crypto references come from Binance — in euros, every
-# day of the week, like the positions of a Binance account.
+# kind or the other). Crypto references come from Kraken — in euros, every
+# day of the week, like the positions of a Kraken account.
 BENCHMARKS = {
     "sp500": {"ticker": "^GSPC", "name": "S&P 500", "kind": "index"},
     "msci_world": {"ticker": "URTH", "name": "MSCI World", "kind": "index"},
@@ -528,7 +528,7 @@ async def benchmark_history(
     if not info:
         raise HTTPException(404, f"Indice de référence inconnu : {key}")
     if info["kind"] == "crypto":
-        data = await binance_history(info["ticker"], period)
+        data = await kraken_history(info["ticker"], period)
     else:
         data = await fetch_historical_prices(info["ticker"], period)
     return {"key": key, "name": info["name"], "data": _normalize_pct(data)}
@@ -901,16 +901,16 @@ async def ibkr_sync_now(db: AsyncSession = Depends(get_db), pid: int = Depends(c
     )
 
 
-# ── Binance (read-only key) ──────────────────────────────────────────────────
+# ── Kraken (key that can only query funds) ──────────────────────────────────
 
-_BINANCE_STATUS = {"config": 400, "rate_limit": 429}
-
-
-def _binance_http(e: binance.BinanceError) -> HTTPException:
-    return HTTPException(_BINANCE_STATUS.get(e.kind, 502), str(e))
+_KRAKEN_STATUS = {"config": 400, "rate_limit": 429}
 
 
-def _binance_preview(plan: binance.Plan) -> dict:
+def _kraken_http(e: kraken.KrakenError) -> HTTPException:
+    return HTTPException(_KRAKEN_STATUS.get(e.kind, 502), str(e))
+
+
+def _kraken_preview(plan: kraken.Plan) -> dict:
     return {
         "account_id": plan.account_id,
         "lines": [{k: v for k, v in vars(ln).items() if k != "holding_id"} for ln in plan.lines],
@@ -918,43 +918,43 @@ def _binance_preview(plan: binance.Plan) -> dict:
         "small_count": plan.small_count,
         "small_cents": plan.small_cents,
         "unpriced": plan.unpriced,
-        "unread_wallets": [{"name": n, "value_cents": v} for n, v in plan.unread_wallets],
+        "unread": plan.unread,
     }
 
 
-@router.get("/binance/status")
-async def binance_status(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
+@router.get("/kraken/status")
+async def kraken_status(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
     """Drives the Paramètres tab and the sync button. Never the key or the secret."""
-    return await binance.status(db, pid)
+    return await kraken.status(db, pid)
 
 
-@router.post("/binance/test")
-async def binance_test(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
-    """The key works and can only read."""
+@router.post("/kraken/test")
+async def kraken_test(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
+    """The key works, reads the balances and cannot withdraw."""
     try:
-        return await binance.test_connection(db, pid)
-    except binance.BinanceError as e:
-        raise _binance_http(e)
+        return await kraken.test_connection(db, pid)
+    except kraken.KrakenError as e:
+        raise _kraken_http(e)
 
 
-@router.post("/binance/sync-preview", response_model=BinanceSyncPreview)
-async def binance_sync_preview(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
-    """What a sync would change, read from Binance. Writes nothing."""
+@router.post("/kraken/sync-preview", response_model=KrakenSyncPreview)
+async def kraken_sync_preview(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
+    """What a sync would change, read from Kraken. Writes nothing."""
     try:
-        return _binance_preview(await binance.build_plan(db, pid))
-    except binance.BinanceError as e:
-        raise _binance_http(e)
+        return _kraken_preview(await kraken.build_plan(db, pid))
+    except kraken.KrakenError as e:
+        raise _kraken_http(e)
 
 
-@router.post("/binance/sync", response_model=BinanceSyncResult)
-async def binance_sync_now(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
-    """Read Binance again and apply it — the browser's preview is never what is
+@router.post("/kraken/sync", response_model=KrakenSyncResult)
+async def kraken_sync_now(db: AsyncSession = Depends(get_db), pid: int = Depends(current_profile_id)):
+    """Read Kraken again and apply it — the browser's preview is never what is
     written. Same path as the launch sync."""
     try:
-        plan, counts = await binance.sync(db, pid)
-    except binance.BinanceError as e:
-        raise _binance_http(e)
-    return {**_binance_preview(plan), **counts}
+        plan, counts = await kraken.sync(db, pid)
+    except kraken.KrakenError as e:
+        raise _kraken_http(e)
+    return {**_kraken_preview(plan), **counts}
 
 
 @router.get("/accounts")
@@ -1007,7 +1007,7 @@ async def investment_accounts(db: AsyncSession = Depends(get_db), pid: int = Dep
         holdings_value_cents = 0
         holdings_cost_basis_cents = 0
         # The gain is stated over the positions whose cost is known: one of
-        # unknown cost (a coin synced from Binance, no PRU yet) has no gain to add,
+        # unknown cost (a coin synced from Kraken, no PRU yet) has no gain to add,
         # and counting its value against no cost would show all of it as profit.
         known_value_cents = 0
         holdings_without_cost = 0
@@ -1031,7 +1031,7 @@ async def investment_accounts(db: AsyncSession = Depends(get_db), pid: int = Dep
                 priced_with_cost += 1
 
         # Every position but the cash of unknown cost (coins just synced from
-        # Binance): there is no gain to state — not a gain of 0, which is all the
+        # Kraken): there is no gain to state — not a gain of 0, which is all the
         # cash would say. An account of cash alone keeps its 0, as before.
         measurable = has_holdings and (priced_with_cost > 0 or holdings_without_cost == 0)
         holdings_gain_cents = known_value_cents - holdings_cost_basis_cents if measurable else None
@@ -1213,7 +1213,7 @@ async def investment_total_series(db: AsyncSession = Depends(get_db), pid: int =
         snaps = snap_result.scalars().all()
         # An account with positions is valued by them, as everywhere else (its
         # current value, the dashboard): a statement typed before its first
-        # position — a crypto account before the Binance sync — would otherwise
+        # position — a crypto account before the Kraken sync — would otherwise
         # freeze its line at that statement.
         series = await _holdings_monthly_values(db, acc.id, acc.currency or "EUR")
         if not series:

@@ -44,7 +44,7 @@ export function portfolioTotals(accounts: InvestmentAccount[]): PortfolioTotals 
     const g = accountGain(acc).cents;
     // What went in. For an account priced by its positions: what the positions
     // of KNOWN cost cost — value minus gain would count a coin whose cost is
-    // unknown (synced from Binance, no PRU yet) as capital. For a statement
+    // unknown (synced from Kraken, no PRU yet) as capital. For a statement
     // account: the first statement plus what was contributed since.
     if (g != null) {
       gain += g;
@@ -154,7 +154,7 @@ export function costFromUnitText(text: string, quantity: number): number | null 
 export type BenchmarkKind = "index" | "crypto";
 
 /** What an account is compared with: Bitcoin and Ethereum for an account of
- *  crypto (its cash aside) — a Binance account against the S&P 500 says
+ *  crypto (its cash aside) — a Kraken account against the S&P 500 says
  *  nothing — stock indices for one without any crypto, both when it mixes. */
 export function benchmarkKinds(holdings: { asset_type: string }[]): BenchmarkKind[] {
   const invested = holdings.filter((h) => !isCashType(h.asset_type));

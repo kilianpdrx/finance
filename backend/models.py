@@ -428,7 +428,7 @@ class Holding(Base):
     name = Column(String, nullable=False)
     quantity = Column(Float, nullable=False)
     # What the position cost in total. NULL = unknown: a position synced from
-    # Binance arrives without one (its API gives no purchase price), and a cost
+    # Kraken arrives without one (its API gives no purchase price), and a cost
     # of 0 would show the whole value as gain.
     cost_basis_cents = Column(Integer, nullable=True)
     currency = Column(String, default="USD")
@@ -444,8 +444,8 @@ class Holding(Base):
     # When true, the holding is excluded from the yfinance/CoinGecko auto-refresh
     # and keeps its manual / broker-reference price (ref_price_cents).
     price_locked = Column(Boolean, default=False)
-    # "binance" = kept up to date by the Binance sync and priced from Binance
-    # (services/binance.py); NULL = imported or typed by hand.
+    # "kraken" = kept up to date by the Kraken sync and priced from Kraken
+    # (services/kraken.py); NULL = imported or typed by hand.
     sync_source = Column(String, nullable=True)
 
     account = relationship("Account")

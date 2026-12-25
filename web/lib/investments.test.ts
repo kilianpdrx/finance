@@ -110,7 +110,7 @@ describe('investments.ts', () => {
   });
 
   it('takes no coin of unknown cost for capital', () => {
-    // 12 000 of positions bought 10 000, and 3 000 of a coin synced from Binance
+    // 12 000 of positions bought 10 000, and 3 000 of a coin synced from Kraken
     // with no PRU yet: the gain is 2 000 over 10 000, not over 13 000.
     const t = portfolioTotals([account({
       has_holdings: true, current_value_cents: 1_500_000, holdings_cost_basis_cents: 1_000_000,
@@ -132,8 +132,8 @@ describe('investments.ts', () => {
   });
 
   it('compares a crypto account with Bitcoin and Ethereum, the others with stock indices', () => {
-    const binance = [{ asset_type: 'crypto' }, { asset_type: 'crypto' }, { asset_type: 'cash' }];
-    expect(benchmarkKinds(binance)).toEqual(['crypto']);                       // its euros do not make it a stock account
+    const kraken = [{ asset_type: 'crypto' }, { asset_type: 'crypto' }, { asset_type: 'cash' }];
+    expect(benchmarkKinds(kraken)).toEqual(['crypto']);                       // its euros do not make it a stock account
     expect(benchmarkKinds([{ asset_type: 'etf' }, { asset_type: 'cash' }])).toEqual(['index']);
     expect(benchmarkKinds([{ asset_type: 'etf' }, { asset_type: 'crypto' }])).toEqual(['index', 'crypto']);
     expect(benchmarkKinds([{ asset_type: 'cash' }])).toEqual(['index']);

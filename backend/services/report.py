@@ -328,7 +328,7 @@ def _xlsx_investments(wb, data, bold):
                 round((h.get("quantity") or 0), 4),
                 _eur(h.get("current_price_cents") or 0),
                 _eur(h.get("value_in_account_ccy_cents") or h.get("current_value_cents") or 0),
-                # Unknown cost (a Binance coin with no PRU yet): blank, not a cost of 0.
+                # Unknown cost (a Kraken coin with no PRU yet): blank, not a cost of 0.
                 _eur(h["cost_basis_cents"]) if h.get("cost_basis_cents") is not None else None,
                 _eur(h["gain_cents"]) if h.get("gain_cents") is not None else None,
                 round(h["gain_pct"], 1) if h.get("gain_pct") is not None else None,
